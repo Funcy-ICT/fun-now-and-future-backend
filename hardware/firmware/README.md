@@ -27,6 +27,7 @@
 | `fnaf_node/e220.*` | LoRa モジュール E220-900T22S(JP) の設定と送信 |
 | `fnaf_node/gateway.*` | LoRa で受けたフレームを1スキャン分にまとめ直して送る |
 | `tools/mock_server.mjs` | 動作確認用の簡易な受け口。`GET /counts`で台数を見られる |
+| `tools/watch_counts.mjs` | 受け口の台数（最新の送信と累積）を10秒ごとに書き足して表示する |
 | `tools/parse_raw_data.mjs` | 受け口が使うパース。バックエンドの`parseRawData.ts`を JavaScript にしたもの |
 
 ## 準備（Arduino IDE）
@@ -111,6 +112,9 @@ node hardware/firmware/tools/mock_server.mjs
   「全部」は検出した端末、「Apple」は Company ID が 004C のもの、「対象」はサーバーが数える Apple の Nearby Info のもの。
   サーバーはさらに RSSI の閾値で絞るので、本物の台数は「対象」より少なくなることがある。記録はメモリだけで、受け口を
   止めると消える
+- 台数を見続けるときは、別のターミナルで`node hardware/firmware/tools/watch_counts.mjs`を実行する。10秒ごとに1行ずつ、
+  最新の送信の台数と、受け口を起動してからの累積の台数（MAC の重複を除く）を書き足す。ESP32 は1分ごとに送るので、
+  最新の送信の台数は1分ごとに変わる。スマホの MAC は時間で変わるので、累積は同じ人も別の1台として足され、人数より多くなる
 - `FAIL_RATE=0.5 node ...`で、半分の確率で 500 を返す。再送で同じ`sendId`が届くと、ログに`(duplicate sendId)`と出る
 - 検証は本物のサーバーの一部をまねただけ。正しさの基準は本物のサーバー
 

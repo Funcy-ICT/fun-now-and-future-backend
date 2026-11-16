@@ -7,6 +7,8 @@
 //
 // 台数の確認: curl -s localhost:8080/counts
 //   受け取った送信ごとの台数と、location ごとの5分の窓の台数（重複を除く）を表で返す
+// 10秒ごとの表示: node hardware/firmware/tools/watch_counts.mjs
+//   GET /summary（最新の送信と、起動してからの累積の台数）を10秒ごとに読み、1行ずつ書き足す
 import { createServer } from "node:http";
 import { parseRawData } from "./parse_raw_data.mjs";
 
@@ -26,10 +28,41 @@ const classify = (d) => {
   return { mac: d.mac.replace(/[:\-.\s]/g, "").toUpperCase(), apple: p.companyId === "004C", target: p.companyId === "004C" && p.isNearbyInfo };
 };
 
+// 起動してからの累積。location ごとに、一度でも見た MAC を1台として数える。
+// スマホの MAC は一定時間で変わる（ランダムアドレス）ので、同じ人でも時間がたつと別の1台として足される
+const cumulative = new Map();  // location → { posts, startedAt, devices: Map(mac → { apple, target }) }
+
+const addCumulative = (location, devices, receivedAt) => {
+  if (!cumulative.has(location)) cumulative.set(location, { posts: 0, startedAt: receivedAt, devices: new Map() });
+  const c = cumulative.get(location);
+  c.posts++;
+  for (const d of devices) {
+    const prev = c.devices.get(d.mac);
+    c.devices.set(d.mac, { apple: d.apple || prev?.apple, target: d.target || prev?.target });
+  }
+};
+
+const summarize = (devices) => ({
+  total: devices.length,
+  apple: devices.filter((d) => d.apple).length,
+  target: devices.filter((d) => d.target).length,
+});
+
+// location ごとの、最新の送信の台数と累積の台数
+const summary = () => [...cumulative.entries()].map(([location, c]) => {
+  const latest = records.findLast((r) => r.location === location);
+  return {
+    location,
+    latest: { receivedAt: latest.receivedAt.toISOString(), nodeId: latest.nodeId, ...summarize(latest.devices) },
+    cumulative: { since: c.startedAt.toISOString(), posts: c.posts, ...summarize([...c.devices.values()]) },
+  };
+});
+
 const record = (body, receivedAt) => {
   const devices = (body.devices ?? []).map(classify);
   records.push({ receivedAt, nodeId: body.nodeId, location: body.location, sendId: body.sendId ?? "-", devices });
   if (records.length > MAX_RECORDS) records.shift();
+  addCumulative(body.location, devices, receivedAt);
   return {
     total: devices.length,
     apple: devices.filter((d) => d.apple).length,
@@ -114,6 +147,7 @@ createServer((req, res) => {
     res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
     return res.end(countsText(Number(url.searchParams.get("limit")) || 10));
   }
+  if (req.method === "GET" && url.pathname === "/summary") return reply(res, 200, summary());
   if (req.method !== "POST" || url.pathname !== "/receiveSensorData") return reply(res, 404, { status: "error" });
 
   let raw = "";
@@ -151,6 +185,13 @@ createServer((req, res) => {
       + ` apple=${counts.apple} target=${counts.target} sendId=${body.sendId}${retry}`);
     reply(res, 200, { status: "success", received_at: time, sendId: body.sendId ?? null });
   });
+}).on("error", (error) => {
+  if (error.code === "EADDRINUSE") {
+    console.error(`ポート ${port} はほかのプログラムが使っている。すでに受け口を起動していないか確かめる`
+      + `（lsof -iTCP:${port} -sTCP:LISTEN）。別のポートで起動するなら PORT=8081 node ...`);
+    process.exit(1);
+  }
+  throw error;
 }).listen(port, "0.0.0.0", () => {
   console.log(`mock server: http://0.0.0.0:${port}/receiveSensorData (api key: ${apiKey})`);
 });
