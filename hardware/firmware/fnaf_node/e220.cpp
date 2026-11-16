@@ -36,15 +36,21 @@ bool e220Begin(HardwareSerial& serial) {
   const uint8_t reg3 = 0x03;  // RSSI バイト無効、透過送信、WOR 2000ms（使わない）
   const uint8_t cmd[] = {0xC0, 0x00, 0x08, 0x00, 0x00, reg0, reg1, reg2, reg3,
                          (uint8_t)(LORA_CRYPT_KEY >> 8), (uint8_t)(LORA_CRYPT_KEY & 0xFF)};
-  while (port->available()) port->read();
-  port->write(cmd, sizeof(cmd));
-  port->flush();
 
-  // 応答は C1 00 08 と書いた値。暗号キーは読み出せないので 0 で返る
-  uint8_t res[11];
-  size_t got = port->readBytes(res, sizeof(res));
-  bool ok = got == sizeof(res) && res[0] == 0xC1 && res[1] == 0x00 && res[2] == 0x08
-            && res[5] == reg0 && res[6] == reg1 && res[7] == reg2 && res[8] == reg3;
+  // UART を開いた直後に送ったコマンドには応答が返らない（実機で確かめた）ので、待ってから送り、だめなら送り直す
+  bool ok = false;
+  for (int attempt = 0; attempt < 3 && !ok; attempt++) {
+    delay(200);
+    while (port->available()) port->read();
+    port->write(cmd, sizeof(cmd));
+    port->flush();
+
+    // 応答は C1 00 08 と書いた値。暗号キーは読み出せないので 0 で返る
+    uint8_t res[11];
+    size_t got = port->readBytes(res, sizeof(res));
+    ok = got == sizeof(res) && res[0] == 0xC1 && res[1] == 0x00 && res[2] == 0x08
+         && res[5] == reg0 && res[6] == reg1 && res[7] == reg2 && res[8] == reg3;
+  }
   Serial.printf("E220: config %s (channel %d, %.1f MHz)\n", ok ? "ok" : "FAILED",
                 LORA_CHANNEL, 920.6 + LORA_CHANNEL * 0.2);
 
