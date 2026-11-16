@@ -59,15 +59,15 @@ static const LoraNode LORA_NODES[] = {
 // 暗号キー（2バイト）。0 以外にすると、同じモジュールでも傍受されにくくなる
 #define LORA_CRYPT_KEY 0x0000
 
-// E220 とつなぐピン（ESP32-S3 の GPIO 番号）
-#define E220_TX_PIN  17  // ESP32 の TX → E220 の RXD
-#define E220_RX_PIN  18  // ESP32 の RX ← E220 の TXD
-#define E220_M0_PIN  5
-#define E220_M1_PIN  6
-#define E220_AUX_PIN 7
+// E220 とつなぐピン（ESP32-S3 の GPIO 番号。コメントの D0 などは XIAO ESP32-S3 の印字）
+#define E220_TX_PIN  1   // D0。ESP32 の TX → E220 の RXD
+#define E220_RX_PIN  2   // D1。ESP32 の RX ← E220 の TXD
+#define E220_M0_PIN  5   // D4
+#define E220_M1_PIN  6   // D5
+#define E220_AUX_PIN 7   // D8
 
 // ---- バス停①と②をつなぐ UART（ROLE_LORA_SENDER、ROLE_UART_SENDER）----
 // バス停①の TX をバス停②の RX につなぎ、GND も共通にする
-#define LINK_TX_PIN 16  // バス停①が使う
-#define LINK_RX_PIN 15  // バス停②が使う
+#define LINK_TX_PIN 4   // D3。バス停①が使う
+#define LINK_RX_PIN 4   // D3。バス停②が使う
 #define LINK_BAUD   115200

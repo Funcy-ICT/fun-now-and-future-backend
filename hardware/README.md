@@ -7,6 +7,7 @@
 | フォルダ | 中身 |
 | --- | --- |
 | [firmware/](firmware/README.md) | ESP32 のファームウェア（4つの役割）。書き込み方、配線、#35の各項目への対応状況 |
+| [wiring/](wiring/README.md) | バス停と食堂の配線図（ESP32 4台、LoRa の評価ボード2枚） |
 | [raspberrypi/](raspberrypi/README.md) | サイネージの Raspberry Pi の設定（ページの全画面表示、画面の点灯と消灯） |
 | [dataSheet/](dataSheet/) | ESP32-S3、E220-900T22S(JP)（LoRa）、Raspberry Pi 4 のデータシート |
 

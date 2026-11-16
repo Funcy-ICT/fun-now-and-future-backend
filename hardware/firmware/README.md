@@ -35,7 +35,7 @@
 1. ボードマネージャで「esp32 by Espressif Systems」（3.x）を入れる。3.3.10で確かめた
 2. ライブラリマネージャで「NimBLE-Arduino」（2.x）を入れる。2.5.0で確かめた。1.x は API が違うので通らない
 3. ツールメニュー
-   - ボード: ESP32S3 Dev Module
+   - ボード: XIAO_ESP32S3
    - USB CDC On Boot: Enabled（USB で`Serial`のログを見るため。ボードの USB ポートによる）
    - PSRAM: OPI PSRAM（ボードに 8MB の PSRAM がある場合。256台分の JSON は約30KB あり、送れなかった分をためると
      内蔵メモリだけでは足りなくなることがある。PSRAM が無いボードでは Disabled のまま）
@@ -56,26 +56,27 @@
 
 ## 配線
 
-ピンは`config.h`で変えられる。下は既定値（ESP32-S3 の GPIO 番号）。
+ピンは`config.h`で変えられる。下は既定値（XIAO ESP32-S3 の印字 / `config.h`に書く GPIO 番号）。配線図は
+[wiring/README.md](../wiring/README.md)。
 
 E220-900T22S(JP)（食堂②、バス停②）
 
-| E220 | ESP32-S3 | |
+| E220 | XIAO ESP32-S3 | |
 | --- | --- | --- |
 | VCC | 5V | 3.3〜5.5V。データシートの標準は5V。送信時に約43mA |
 | GND | GND | E220 の GND は全部つなぐ |
-| RXD | GPIO17（`E220_TX_PIN`） | ESP32 の TX |
-| TXD | GPIO18（`E220_RX_PIN`） | ESP32 の RX |
-| M0 | GPIO5（`E220_M0_PIN`） | |
-| M1 | GPIO6（`E220_M1_PIN`） | |
-| AUX | GPIO7（`E220_AUX_PIN`） | |
+| RXD | D0 / GPIO1（`E220_TX_PIN`） | ESP32 の TX |
+| TXD | D1 / GPIO2（`E220_RX_PIN`） | ESP32 の RX |
+| M0 | D4 / GPIO5（`E220_M0_PIN`） | |
+| M1 | D5 / GPIO6（`E220_M1_PIN`） | |
+| AUX | D8 / GPIO7（`E220_AUX_PIN`） | |
 | ANT | アンテナ | 金属のケースの中に入れない。上向きに立てる |
 
 バス停①→②の UART
 
 | バス停① | バス停② |
 | --- | --- |
-| GPIO16（`LINK_TX_PIN`） | GPIO15（`LINK_RX_PIN`） |
+| D3 / GPIO4（`LINK_TX_PIN`） | D3 / GPIO4（`LINK_RX_PIN`） |
 | GND | GND |
 
 TTL の UART なので、線は数 m まで。離れるなら RS-485 の変換モジュールを挟む（[hardware/README.md](../README.md)の18）。
