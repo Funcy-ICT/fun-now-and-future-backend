@@ -36,6 +36,8 @@
 3. ツールメニュー
    - ボード: ESP32S3 Dev Module
    - USB CDC On Boot: Enabled（USB で`Serial`のログを見るため。ボードの USB ポートによる）
+   - PSRAM: OPI PSRAM（ボードに 8MB の PSRAM がある場合。256台分の JSON は約30KB あり、送れなかった分をためると
+     内蔵メモリだけでは足りなくなることがある。PSRAM が無いボードでは Disabled のまま）
    - Partition Scheme: 既定のままで入る（ゲートウェイでフラッシュの93%）。足りなくなったら Huge APP にする
 4. `fnaf_node/config.example.h`を`fnaf_node/config.h`にコピーし、`NODE_ROLE`と、その役割で使う項目を書く
 5. `fnaf_node/fnaf_node.ino`を開いて書き込む。シリアルモニタは 115200 bps
@@ -121,7 +123,7 @@ node hardware/firmware/tools/mock_server.mjs
 シリアルモニタの例
 
 ```
-scan: 23 found          ← どの役割でも
+scan: 245 found (free heap 166584, largest block 102388, free psram 8375824)   ← どの役割でも
 send: 200               ← 食堂①②
 lora: node 2, 31 devices, 2/2 frames   ← 食堂②がバス停の分を受けた
 link: frame from node 1 (1/2)          ← バス停②がバス停①の分を受けた
@@ -150,6 +152,10 @@ link: frame from node 1 (1/2)          ← バス停②がバス停①の分を�
 | `raw`で送る | 食堂は対応。バス停は LoRa の容量のため`parsed`（[hardware/README.md](../README.md)の15） |
 | 1分ごと、keep-alive | 対応（`HTTPClient::setReuse(true)`） |
 | アドレス種別（public / random） | 未対応。NimBLE の`getAddress().getType()`で取れるが、サーバーのスキーマに欄が無い。フィールド名を決めてから足す |
+
+送る JSON を組み立てるときにメモリが足りなければ、ためている古い分から捨てて組み立て直す。それでも足りなければ、その回は
+送らない（`json: out of memory, skipped`）。メモリが足りないまま組み立てると、途中が欠けた JSON になり、サーバーが400を返して
+捨てられるため。実機では、PSRAM を使わずに送れなかった分を2回分ためると、一番大きな空き（largest block）が約32KB まで減った
 
 ほかに決めていないこと
 - スキャンは10秒のパッシブスキャン（スキャン応答は取らない）。仮の設定

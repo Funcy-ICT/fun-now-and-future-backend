@@ -33,15 +33,11 @@ String makeUuid() {
   return String(s);
 }
 
-String jsonHead(const char* nodeId, const char* location) {
-  String json = "{\"sendId\":\"";
-  json += makeUuid();
-  json += "\",\"nodeId\":\"";
-  json += nodeId;
-  json += "\",\"location\":\"";
-  json += location;
-  json += "\",\"devices\":[";
-  return json;
+bool JsonWriter::begin(const char* nodeId, const char* location, size_t estimate) {
+  ok_ = s_.reserve(estimate);
+  add("{\"sendId\":\"").add(makeUuid()).add("\",\"nodeId\":\"").add(nodeId);
+  add("\",\"location\":\"").add(location).add("\",\"devices\":[");
+  return ok_;
 }
 
 static void connectWifi() {
@@ -78,14 +74,33 @@ void uploaderBegin() {
   http.setConnectTimeout(HTTP_TIMEOUT_MS);
 }
 
-void uploaderEnqueue(const String& json) {
-  pending.push_back(json);
+void uploaderEnqueue(String&& json) {
   pendingBytes += json.length();
+  pending.push_back(std::move(json));
   while (pendingBytes > MAX_PENDING_BYTES && pending.size() > 1) {
     pendingBytes -= pending.front().length();
     pending.pop_front();
     Serial.println("queue: dropped the oldest payload (limit reached)");
   }
+}
+
+bool uploaderBuildAndEnqueue(const std::function<bool(JsonWriter&)>& build) {
+  while (true) {
+    {
+      JsonWriter w;
+      if (build(w) && w.ok()) {
+        uploaderEnqueue(w.take());
+        return true;
+      }
+    }  // 失敗した分のメモリを先に返す
+    if (pending.empty()) break;
+    pendingBytes -= pending.front().length();
+    pending.pop_front();
+    Serial.println("queue: dropped the oldest payload (out of memory)");
+  }
+  Serial.printf("json: out of memory, skipped (free heap %u, largest block %u)\n",
+                (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
+  return false;
 }
 
 // 1件送る。戻り値は HTTP のステータス。接続できなかったときは負の値

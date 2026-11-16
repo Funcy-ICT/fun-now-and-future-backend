@@ -50,7 +50,9 @@ static bool pollScan() {
     scanStart(SCAN_DURATION_MS);
   }
   if (!scanTakeResults(scanned)) return false;
-  Serial.printf("scan: %u found\n", (unsigned)scanned.size());
+  // 空きメモリ。PSRAM は Arduino IDE の「PSRAM: OPI PSRAM」で使えるようになる（0 なら使っていない）
+  Serial.printf("scan: %u found (free heap %u, largest block %u, free psram %u)\n", (unsigned)scanned.size(),
+                (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap(), (unsigned)ESP.getFreePsram());
   return true;
 }
 
@@ -70,21 +72,24 @@ static String toHex(const std::vector<uint8_t>& bytes) {
 
 // 自分のスキャン結果を raw 形式で送る。検出が0件でも devices: [] で送る
 static void sendOwnScan() {
-  String json = jsonHead(NODE_ID, LOCATION);
-  json.reserve(json.length() + scanned.size() * 120);
   size_t n = std::min(scanned.size(), MAX_DEVICES_WIFI);
-  for (size_t i = 0; i < n; i++) {
-    if (i > 0) json += ',';
-    json += "{\"format\":\"raw\",\"mac\":\"";
-    json += formatMac(scanned[i].mac);
-    json += "\",\"rssi\":";
-    json += (int)scanned[i].rssi;  // int8_t のままだと文字として足される
-    json += ",\"rawData\":\"";
-    json += toHex(scanned[i].payload);
-    json += "\"}";
-  }
-  json += "]}";
-  uploaderEnqueue(json);
+  // 1台あたり、MAC などの固定部分が約60バイトと、生データの16進（2倍）
+  size_t estimate = 160;
+  for (size_t i = 0; i < n; i++) estimate += 64 + scanned[i].payload.size() * 2;
+
+  uploaderBuildAndEnqueue([&](JsonWriter& w) {
+    if (!w.begin(NODE_ID, LOCATION, estimate)) return false;
+    for (size_t i = 0; i < n && w.ok(); i++) {
+      if (i > 0) w.add(',');
+      w.add("{\"format\":\"raw\",\"mac\":\"").add(formatMac(scanned[i].mac));
+      w.add("\",\"rssi\":").add((int)scanned[i].rssi);  // int8_t のままだと文字として足される
+      String hex = toHex(scanned[i].payload);
+      if (hex.length() != scanned[i].payload.size() * 2) return false;  // 16進にするときもメモリが足りなかった
+      w.add(",\"rawData\":\"").add(hex).add("\"}");
+    }
+    w.add("]}");
+    return true;
+  });
   uploaderFlush();
 }
 

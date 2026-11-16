@@ -34,31 +34,28 @@ static void enqueueScan(uint8_t nodeNumber, const PendingScan& s) {
     Serial.printf("lora: unknown node %u, dropped\n", nodeNumber);
     return;
   }
-  String json = jsonHead(node->nodeId, node->location);
-  json.reserve(json.length() + s.devices.size() * 100);
-  for (size_t i = 0; i < s.devices.size(); i++) {
-    const FrameDevice& d = s.devices[i];
-    if (i > 0) json += ',';
-    json += "{\"format\":\"parsed\",\"mac\":\"";
-    json += formatMac(d.mac);
-    json += "\",\"rssi\":";
-    json += (int)d.rssi;  // int8_t のままだと文字として足される
-    json += ",\"companyId\":";
-    if (d.hasCompanyId) {
-      char id[7];
-      snprintf(id, sizeof(id), "\"%04X\"", d.companyId);
-      json += id;
-    } else {
-      json += "null";
+  uploaderBuildAndEnqueue([&](JsonWriter& w) {
+    if (!w.begin(node->nodeId, node->location, 160 + s.devices.size() * 100)) return false;
+    for (size_t i = 0; i < s.devices.size() && w.ok(); i++) {
+      const FrameDevice& d = s.devices[i];
+      if (i > 0) w.add(',');
+      w.add("{\"format\":\"parsed\",\"mac\":\"").add(formatMac(d.mac));
+      w.add("\",\"rssi\":").add((int)d.rssi);  // int8_t のままだと文字として足される
+      w.add(",\"companyId\":");
+      if (d.hasCompanyId) {
+        char id[7];
+        snprintf(id, sizeof(id), "\"%04X\"", d.companyId);
+        w.add(id);
+      } else {
+        w.add("null");
+      }
+      w.add(",\"isNearbyInfo\":").add(d.isNearbyInfo ? "true" : "false").add('}');
     }
-    json += ",\"isNearbyInfo\":";
-    json += d.isNearbyInfo ? "true" : "false";
-    json += '}';
-  }
-  json += "]}";
+    w.add("]}");
+    return true;
+  });
   Serial.printf("lora: node %u, %u devices, %d/%u frames\n", nodeNumber, (unsigned)s.devices.size(),
                 __builtin_popcount(s.receivedMask), s.count);
-  uploaderEnqueue(json);
 }
 
 void gatewayPoll() {
