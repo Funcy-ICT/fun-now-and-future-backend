@@ -182,12 +182,35 @@ describe("承認, 却下, 取り下げ", () => {
 			expect((await readAsset("review-revoke-other")).status).toBe("pending");
 		});
 
-		test("却下済みと取り下げ済みは、取り下げられない(409)", async () => {
+		test("却下済みは、取り下げられない(409)", async () => {
 			await seed("review-revoke-rejected", "rejected");
-			await seed("review-revoke-revoked", "revoked");
 
 			await expect(revokePrAsset("review-revoke-rejected", { user: admin, role: "admin" }, now)).rejects.toThrow(PrAssetStatusConflictError);
-			await expect(revokePrAsset("review-revoke-revoked", { user: poster, role: "submitter" }, now)).rejects.toThrow(PrAssetStatusConflictError);
+		});
+
+		test("画像の削除に失敗すると例外を投げ、もう一度取り下げると、画像が消え、最初に取り下げた人と時刻は変わらない", async () => {
+			await seed("review-revoke-retry", "approved");
+			jest.spyOn(console, "error").mockImplementation(() => {});
+			jest.spyOn(storageRepository, "deletePublicPrAssetFile").mockRejectedValueOnce(new Error("storage is down"));
+
+			await expect(revokePrAsset("review-revoke-retry", { user: admin, role: "admin" }, now)).rejects.toThrow("storage is down");
+			expect((await readAsset("review-revoke-retry")).status).toBe("revoked");
+			expect(await exists(publicFile("review-revoke-retry"))).toBe(true);
+
+			const later = new Date("2026-10-27T03:00:00Z");
+			const asset = await revokePrAsset("review-revoke-retry", { user: poster, role: "submitter" }, later);
+
+			expect(await exists(publicFile("review-revoke-retry"))).toBe(false);
+			expect(asset.revokedBy).toEqual({ uid: admin.uid, email: admin.email, role: "admin" });
+			expect((await readAsset("review-revoke-retry")).revokedAt?.toDate()).toEqual(now);
+		});
+
+		test("ほかの人の取り下げ済みの投稿は、無いとして例外を投げ、画像の削除もしない", async () => {
+			await seed("review-revoke-other-revoked", "revoked");
+			await publicFile("review-revoke-other-revoked").save(Buffer.from("image"), { contentType: "image/png", resumable: false });
+
+			await expect(revokePrAsset("review-revoke-other-revoked", { user: other, role: "submitter" }, now)).rejects.toThrow(PrAssetNotFoundError);
+			expect(await exists(publicFile("review-revoke-other-revoked"))).toBe(true);
 		});
 	});
 });
