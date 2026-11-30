@@ -50,23 +50,45 @@ export const rejectPrAsset = async (
 
 export type RevokeActor = { user: AuthUser; role: "submitter" | "admin" };
 
+// 公開バケットの画像を消す。失敗したらログに残してから投げる。
+// 一時的なエラーはライブラリがやり直すので、ここまで来るのは権限の不足など、押し直しでは直らない原因が多いため
+const deletePublicFileOrLog = async (id: string): Promise<void> => {
+  try {
+    await deletePublicPrAssetFile(id);
+  } catch (err) {
+    console.error(`Failed to delete the public file of prAssets/${id}:`, err);
+    throw err;
+  }
+};
+
 // 取り下げる。投稿した本人と管理者のどちらもできる。審査中か承認済みのものだけ。
 // statusを書いてから、公開バケットの画像を消す。逆にすると、消した後に書き込みに失敗したとき、画像の無いアセットが一覧に出るため
 export const revokePrAsset = async (id: string, actor: RevokeActor, now: Date = new Date()): Promise<PrAsset> => {
-  const asset = await updatePrAsset(id, (current) => {
-    //状態より先に確かめる。ほかの人の投稿の状態を、409で知らせないため
-    if (actor.role === "submitter" && current.submittedBy.uid !== actor.user.uid) {
-      throw new PrAssetNotFoundError(`prAssets/${id} is not found`);
-    }
-    if (current.status !== "pending" && current.status !== "approved") {
-      throw new PrAssetStatusConflictError(current.status);
-    }
-    return {
-      status: "revoked",
-      revokedBy: { ...person(actor.user), role: actor.role },
-      revokedAt: Timestamp.fromDate(now),
-    };
-  });
-  await deletePublicPrAssetFile(id);
+  let asset: PrAsset;
+  try {
+    asset = await updatePrAsset(id, (current) => {
+      //状態より先に確かめる。ほかの人の投稿の状態を、409で知らせないため
+      if (actor.role === "submitter" && current.submittedBy.uid !== actor.user.uid) {
+        throw new PrAssetNotFoundError(`prAssets/${id} is not found`);
+      }
+      if (current.status !== "pending" && current.status !== "approved") {
+        throw new PrAssetStatusConflictError(current.status);
+      }
+      return {
+        status: "revoked",
+        revokedBy: { ...person(actor.user), role: actor.role },
+        revokedAt: Timestamp.fromDate(now),
+      };
+    });
+  } catch (err) {
+    //取り下げ済みなら、画像の削除だけやり直す。前に削除に失敗していると、statusはrevokedのまま、直リンクで画像が読めるため。
+    //本人の確認は状態より先に済んでいるので、ここに来るのは本人か管理者だけ。revokedByとrevokedAtは、最初に取り下げたときのまま書き換えない
+    if (!(err instanceof PrAssetStatusConflictError && err.status === "revoked")) throw err;
+    await deletePublicFileOrLog(id);
+    const current = await getPrAsset(id);
+    if (current === null) throw new PrAssetNotFoundError(`prAssets/${id} is not found`);
+    return current;
+  }
+  await deletePublicFileOrLog(id);
   return asset;
 };
