@@ -45,7 +45,7 @@ describe("getCongestion", () => {
 			expect(json.data).toMatchObject({
 				location: "moscow",
 				uniqueDeviceCount: 18,
-				level: 5, // ceil(18/40*9) = ceil(4.05) = 5
+				level: 3, // ceil(18/40*5) = ceil(2.25) = 3
 				stale: false,
 			});
 		} finally {
