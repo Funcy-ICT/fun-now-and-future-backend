@@ -25,7 +25,7 @@ src/
 │   ├── pr_asset.ts        # POST /pr-assets（投稿）、GET /pr-assets/mine、POST /pr-assets/{id}/withdraw（ダッシュボード）
 │   └── batch.ts           # /internal/batch/calc-max-device
 ├── services/              # ビジネスロジック
-│   ├── congestion.ts      # 混雑度レベル(1〜9)の判定（toLevel）
+│   ├── congestion.ts      # 混雑度レベル(1〜5)の判定（toLevel）
 │   ├── scan_service.ts    # BLEスキャンデータの正規化・集計・重複排除
 │   ├── parseRawData.ts    # BLEアドバタイジング生データのパース
 │   ├── PublicRelations.ts # 広報アセットの掲載期間判定・公開URL組み立て、投稿の掲載期間の日付の変換
