@@ -18,7 +18,7 @@ export const HistoryQuerySchema = LocationQuerySchema.extend({
   }),
 });
 
-// 混雑度。levelは基準値に対する比率で1から9。基準値が無い(キャリブレーション中)か、
+// 混雑度。levelは基準値に対する比率で1から5。基準値が無い(キャリブレーション中)か、
 // データが古い(stale)ときはnull。同じlocation・同じ曜日の中でのみ意味を持つ相対値
 export const CongestionStatusSchema = z.object({
   location: z.string().openapi({ example: "cafeteria" }),
@@ -30,8 +30,8 @@ export const CongestionStatusSchema = z.object({
     description: "窓の中で検出した端末の数(重複と、対象外の端末を除いたもの)",
     example: 12,
   }),
-  level: z.number().int().min(1).max(9).nullable().openapi({
-    description: "1(空いている)から9(非常に混雑)。同じ場所、同じ曜日の中でだけ意味を持つ相対値で、"
+  level: z.number().int().min(1).max(5).nullable().openapi({
+    description: "1(空いている)から5(非常に混雑)。基準値の20%ごとに1段上がる。同じ場所、同じ曜日の中でだけ意味を持つ相対値で、"
       + "別の場所どうしは比べられない。nullの意味は、staleで区別する。"
       + "staleがtrueならデータが古い(センサーが止まっている可能性)。"
       + "falseなら、基準値がまだ計算できていない(運用開始直後や、長期休業明けのキャリブレーション中)",

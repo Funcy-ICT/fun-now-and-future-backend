@@ -49,7 +49,7 @@ export type BaselineResult = {
   oldestSampleDate: string;
 };
 
-// 有効日の窓をすべてプールしてパーセンタイルを取る。baselineが9未満なら、9段階が成立しないので発行しない。
+// 有効日の窓をすべてプールしてパーセンタイルを取る。baselineが9未満なら、1台の差で混雑度が大きく動くので発行しない。
 export const calcBaseline = (validDays: DailySummary[], settings: BaselineSettings): BaselineResult | null => {
   const pool = validDays.flatMap(day => day.counts).sort((a, b) => a - b);
   if (pool.length === 0) return null;
