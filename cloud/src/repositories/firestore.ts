@@ -13,7 +13,8 @@ import { ExcludedDayInput } from "../schema/excluded_day";
 import { CongestionRecord, CongestionRecordInput, CongestionRecordSchema } from "../schema/congestion_record";
 import { MaxDeviceSchema, MaxDeviceData, MaxDeviceInput } from "../schema/max_device";
 import { NodeStatusSchema, NodeStatusData } from "../schema/node_status";
-import { PrAssetSchema, PrAsset, PrAssetNotFoundError } from "../schema/pr_asset";
+import { PrAssetSchema, PrAsset } from "../schema/pr_asset";
+import { PostNotFoundError, ReviewedPost } from "../schema/review";
 import { ScanDiagnosticsSchema, ScanDiagnostics } from "../schema/scan_diagnostics";
 import { PendingScanEventSchema, PendingScanEvent } from "../schema/pending_scan_event";
 
@@ -513,71 +514,72 @@ export const getBaselineConfig = async (): Promise<BaselineConfig | null> => {
   return parsed.data;
 };
 
-export const getApprovedPrAssets = async (): Promise<PrAsset[]> => {
-  const result: PrAsset[] = [];
-  const snapshot = await db.collection("prAssets").where("status", "==", "approved").get();
-
-  for (const doc of snapshot.docs) {
-    const parsed = PrAssetSchema.safeParse(doc.data());
-    if (!parsed.success) {
-      console.error(`Invalid data in prAssets document ${doc.id}:`, parsed.error.issues);
-      continue;
-    }
-    result.push(parsed.data);
-  }
-  return result;
-};
-// 投稿を保存する。idはUUIDで重ならないはずだが、重なっても前の投稿を上書きしないよう、createにする
-export const createPrAsset = async (asset: PrAsset): Promise<void> => {
-  await db.collection("prAssets").doc(asset.id).create(asset);
-};
-
-// 1件を読む。無いか、検証に通らなければnull
-export const getPrAsset = async (id: string): Promise<PrAsset | null> => {
-  const doc = await db.collection("prAssets").doc(id).get();
-  if (!doc.exists) return null;
-
-  const parsed = PrAssetSchema.safeParse(doc.data());
-  if (!parsed.success) {
-    console.error(`Invalid data in prAssets document ${id}:`, parsed.error.issues);
-    return null;
-  }
-  return parsed.data;
-};
-
-// 状態を変える。読んだ後に別の操作(承認と取り下げが同時に来たときなど)で変わっていても上書きしないよう、
-// トランザクションの中で今のドキュメントをbuildに渡す。buildは、変えられなければ例外を投げ、変えるなら書く項目を返す
-export const updatePrAsset = async (id: string, build: (current: PrAsset) => Partial<PrAsset>): Promise<PrAsset> =>
-  db.runTransaction(async (tx) => {
-    const ref = db.collection("prAssets").doc(id);
-    const doc = await tx.get(ref);
-    const parsed = PrAssetSchema.safeParse(doc.data());
-    if (!doc.exists || !parsed.success) {
-      if (doc.exists && !parsed.success) {
-        console.error(`Invalid data in prAssets document ${id}:`, parsed.error.issues);
+// 審査のある投稿(prAssets、signageWorks)の読み書き。コレクションとスキーマだけが違うので、共通にする
+const reviewedPosts = <T extends ReviewedPost>(collection: string, schema: z.ZodType<T>) => {
+  const readAll = async (query: FirebaseFirestore.Query): Promise<T[]> => {
+    const result: T[] = [];
+    for (const doc of (await query.get()).docs) {
+      const parsed = schema.safeParse(doc.data());
+      if (!parsed.success) {
+        console.error(`Invalid data in ${collection} document ${doc.id}:`, parsed.error.issues);
+        continue;
       }
-      throw new PrAssetNotFoundError(`prAssets/${id} is not found`);
+      result.push(parsed.data);
     }
+    return result;
+  };
 
-    const updates = build(parsed.data);
-    //書いた後の形も確かめる。通らない形で書くと、一覧から外れるだけで気づけないため
-    const next = PrAssetSchema.parse({ ...parsed.data, ...updates });
-    tx.update(ref, updates);
-    return next;
-  });
+  return {
+    getApproved: (): Promise<T[]> => readAll(db.collection(collection).where("status", "==", "approved")),
 
-// 投稿した人の投稿を読む。並べ替えはアプリで行う。orderByを付けると複合インデックスが要るため(1人の投稿は多くない)
-export const getPrAssetsBySubmitter = async (uid: string): Promise<PrAsset[]> => {
-  const result: PrAsset[] = [];
-  const snapshot = await db.collection("prAssets").where("submittedBy.uid", "==", uid).get();
+    // 投稿した人の投稿を読む。並べ替えはアプリで行う。orderByを付けると複合インデックスが要るため(1人の投稿は多くない)
+    getBySubmitter: (uid: string): Promise<T[]> =>
+      readAll(db.collection(collection).where("submittedBy.uid", "==", uid)),
 
-  for (const doc of snapshot.docs) {
-    const parsed = PrAssetSchema.safeParse(doc.data());
-    if (!parsed.success) {
-      console.error(`Invalid data in prAssets document ${doc.id}:`, parsed.error.issues);
-      continue;
-    }
-    result.push(parsed.data);
-  }
-  return result;
+    // 投稿を保存する。idはUUIDで重ならないはずだが、重なっても前の投稿を上書きしないよう、createにする
+    create: async (post: T): Promise<void> => {
+      await db.collection(collection).doc(post.id).create(post);
+    },
+
+    // 1件を読む。無いか、検証に通らなければnull
+    get: async (id: string): Promise<T | null> => {
+      const doc = await db.collection(collection).doc(id).get();
+      if (!doc.exists) return null;
+
+      const parsed = schema.safeParse(doc.data());
+      if (!parsed.success) {
+        console.error(`Invalid data in ${collection} document ${id}:`, parsed.error.issues);
+        return null;
+      }
+      return parsed.data;
+    },
+
+    // 状態を変える。読んだ後に別の操作(承認と取り下げが同時に来たときなど)で変わっていても上書きしないよう、
+    // トランザクションの中で今のドキュメントをbuildに渡す。buildは、変えられなければ例外を投げ、変えるなら書く項目を返す
+    update: (id: string, build: (current: T) => Partial<T>): Promise<T> =>
+      db.runTransaction(async (tx) => {
+        const ref = db.collection(collection).doc(id);
+        const doc = await tx.get(ref);
+        const parsed = schema.safeParse(doc.data());
+        if (!doc.exists || !parsed.success) {
+          if (doc.exists && !parsed.success) {
+            console.error(`Invalid data in ${collection} document ${id}:`, parsed.error.issues);
+          }
+          throw new PostNotFoundError(`${collection}/${id} is not found`);
+        }
+
+        const updates = build(parsed.data);
+        //書いた後の形も確かめる。通らない形で書くと、一覧から外れるだけで気づけないため
+        const next = schema.parse({ ...parsed.data, ...updates });
+        tx.update(ref, updates as FirebaseFirestore.UpdateData<FirebaseFirestore.DocumentData>);
+        return next;
+      }),
+  };
 };
+
+const prAssets = reviewedPosts<PrAsset>("prAssets", PrAssetSchema);
+export const getApprovedPrAssets = prAssets.getApproved;
+export const createPrAsset = prAssets.create;
+export const getPrAsset = prAssets.get;
+export const updatePrAsset = prAssets.update;
+export const getPrAssetsBySubmitter = prAssets.getBySubmitter;
