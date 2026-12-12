@@ -36,6 +36,13 @@ describe("appのcors", () => {
 		expect(res.headers.get("access-control-allow-credentials")).toBeNull();
 	});
 
+	test("/signage-worksにも同じように付ける", async () => {
+		const res = await createApp("app").request("/signage-works/mine", { headers: { Origin: ALLOWED } });
+
+		expect(res.status).toBe(401);
+		expect(res.headers.get("access-control-allow-origin")).toBe(ALLOWED);
+	});
+
 	test("ほかのオリジンには、Access-Control-Allow-Originを付けない", async () => {
 		const res = await createApp("app").request("/pr-assets", preflight("https://evil.example"));
 
