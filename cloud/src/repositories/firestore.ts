@@ -15,6 +15,7 @@ import { MaxDeviceSchema, MaxDeviceData, MaxDeviceInput } from "../schema/max_de
 import { NodeStatusSchema, NodeStatusData } from "../schema/node_status";
 import { PrAssetSchema, PrAsset } from "../schema/pr_asset";
 import { PostNotFoundError, ReviewedPost } from "../schema/review";
+import { SignageWork, SignageWorkSchema } from "../schema/signage_work";
 import { ScanDiagnosticsSchema, ScanDiagnostics } from "../schema/scan_diagnostics";
 import { PendingScanEventSchema, PendingScanEvent } from "../schema/pending_scan_event";
 
@@ -583,3 +584,9 @@ export const createPrAsset = prAssets.create;
 export const getPrAsset = prAssets.get;
 export const updatePrAsset = prAssets.update;
 export const getPrAssetsBySubmitter = prAssets.getBySubmitter;
+
+const signageWorks = reviewedPosts<SignageWork>("signageWorks", SignageWorkSchema);
+export const getApprovedSignageWorks = signageWorks.getApproved;
+export const createSignageWork = signageWorks.create;
+export const updateSignageWork = signageWorks.update;
+export const getSignageWorksBySubmitter = signageWorks.getBySubmitter;
