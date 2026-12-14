@@ -2,10 +2,10 @@ import { OpenAPIHono, createRoute } from "@hono/zod-openapi";
 import { getCongestionStatus } from "../services/congestion";
 import { getCongestionHistoryStatus } from "../services/congestion";
 import { listPublishedPrAssets } from "../services/PublicRelations";
-import { listPublishedSignageWorks } from "../services/signage_work";
+import { listPublishedSignageWorks, listSignageValues } from "../services/signage_work";
 import { signageAuthMiddleware } from "../middlewares/signage_auth";
 import { CongestionHistoryResponseSchema, CongestionResponseSchema, HistoryQuerySchema, LocationQuerySchema, SignageAssetsResponseSchema } from "../schema/api/signage";
-import { SignageWorksResponseSchema } from "../schema/api/signage_work";
+import { SignageStateResponseSchema, SignageWorksResponseSchema } from "../schema/api/signage_work";
 import { ErrorResponseSchema } from "../schema/api/common";
 
 // exampleはルートごとに書く。エラーは共通のスキーマで、無いとmessageが"string"としか出ないため
@@ -69,6 +69,19 @@ const getSignageWorksRoute = createRoute({
   },
 });
 
+const getSignageStateRoute = createRoute({
+  method: "get",
+  path: "/signage/state",
+  summary: "Lottieの作品の、今の値",
+  description: "10秒ごとに読む想定。作品の一覧(/signage/works)のvaluesより、こちらを優先する。"
+    + "一度も値を変えていない作品は入らないので、そのときは一覧のvaluesを使う。"
+    + "取り下げや掲載の終わった作品が混ざることがあるので、一覧に無いidは使わない。"
+    + "サイネージに表示するものしか返さないので、認証は無い",
+  responses: {
+    200: jsonContent(SignageStateResponseSchema, "今の値"),
+  },
+});
+
 // swaggerの定義から、リクエストの検証とレスポンスの型が決まる。検証に失敗したときは、これまでと同じ形の400を返す
 // hono rpcでルートの型が残るよう、ハンドラーはメソッドチェーンでつなぐ
 export const congestionRoute = new OpenAPIHono({
@@ -114,5 +127,9 @@ export const congestionRoute = new OpenAPIHono({
   })
   .openapi(getSignageWorksRoute, async (c) => {
     const works = await listPublishedSignageWorks();
+    return c.json({ works }, 200);
+  })
+  .openapi(getSignageStateRoute, async (c) => {
+    const works = await listSignageValues();
     return c.json({ works }, 200);
   });

@@ -5,6 +5,8 @@ import { AuthVariables, userAuthMiddleware } from "../middlewares/user_auth";
 import { ErrorResponseSchema } from "../schema/api/common";
 import {
   MySignageWorksResponseSchema,
+  SignageValuesChangedResponseSchema,
+  SignageValuesInputSchema,
   SignageWorkIdParamSchema,
   SignageWorkSubmitInputSchema,
   SignageWorkSubmitResponseSchema,
@@ -12,7 +14,7 @@ import {
 } from "../schema/api/signage_work";
 import { PostNotFoundError, PostStatusConflictError } from "../schema/review";
 import { PublishPeriodEndedError } from "../services/PublicRelations";
-import { InvalidSignageValuesError, listMySignageWorks, revokeSignageWork, submitSignageWork } from "../services/signage_work";
+import { changeSignageValues, InvalidSignageValuesError, listMySignageWorks, revokeSignageWork, submitSignageWork } from "../services/signage_work";
 
 // exampleはルートごとに書く。エラーは共通のスキーマで、無いとmessageが"string"としか出ないため
 const jsonContent = <T,>(schema: T, description: string, example?: unknown) => ({
@@ -92,6 +94,35 @@ export const createSignageWorkRoute = (auth: AuthMiddleware) => {
     },
   });
 
+  const changeValuesRoute = createRoute({
+    method: "post",
+    path: "/signage-works/{id}/values",
+    summary: "自分のLottieの作品の値を変える",
+    description: "承認された自分の作品の値を入れ替える。審査は通さず、10秒ほどでサイネージに出る。"
+      + "一部だけではなく、全部の値を送る。変えるたびに履歴が残る(今と同じ値なら残さない)。"
+      + "審査中は、審査した内容と変わらないよう409にする",
+    middleware: [auth, smallBodyLimit] as const,
+    security: [{ BearerAuth: [] }],
+    request: {
+      params: SignageWorkIdParamSchema,
+      body: { content: { "application/json": { schema: SignageValuesInputSchema } }, required: true },
+    },
+    responses: {
+      200: jsonContent(SignageValuesChangedResponseSchema, "変えた"),
+      400: jsonContent(ErrorResponseSchema, "値がテンプレートに合わない", {
+        status: "error",
+        message: "values.progress: Too big: expected number to be <=1",
+      }),
+      401: unauthorized,
+      404: jsonContent(ErrorResponseSchema, "自分の作品に無い", { status: "error", message: "Not found" }),
+      409: jsonContent(ErrorResponseSchema, "承認されていないので、変えられない", {
+        status: "error",
+        message: "signageWork status is pending",
+      }),
+      413: tooLarge,
+    },
+  });
+
   // 検証に失敗したときは、ほかのルートと同じ形の400を返す
   return new OpenAPIHono<{ Variables: AuthVariables }>({
     defaultHook: (result, c) =>
@@ -118,6 +149,24 @@ export const createSignageWorkRoute = (auth: AuthMiddleware) => {
         await revokeSignageWork(id, { user: c.get("user"), role: "submitter" });
         return c.json({ id, status: "revoked" as const }, 200);
       } catch (err) {
+        if (err instanceof PostNotFoundError) {
+          return c.json({ status: "error" as const, message: "Not found" }, 404);
+        }
+        if (err instanceof PostStatusConflictError) {
+          return c.json({ status: "error" as const, message: err.message }, 409);
+        }
+        throw err;
+      }
+    })
+    .openapi(changeValuesRoute, async (c) => {
+      const { id } = c.req.valid("param");
+      try {
+        const values = await changeSignageValues(id, c.req.valid("json").values, c.get("user"));
+        return c.json({ id, values }, 200);
+      } catch (err) {
+        if (err instanceof InvalidSignageValuesError) {
+          return c.json({ status: "error" as const, message: err.message }, 400);
+        }
         if (err instanceof PostNotFoundError) {
           return c.json({ status: "error" as const, message: "Not found" }, 404);
         }

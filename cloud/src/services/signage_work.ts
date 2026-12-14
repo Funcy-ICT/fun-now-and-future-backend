@@ -1,12 +1,21 @@
 import { randomUUID } from "crypto";
 import { Timestamp } from "firebase-admin/firestore";
 import { AuthUser } from "../schema/api/auth";
-import { MySignageWorkDto, SignageWorkDto, SignageWorkSubmitInput } from "../schema/api/signage_work";
+import { MySignageWorkDto, SignageStateDto, SignageWorkDto, SignageWorkSubmitInput } from "../schema/api/signage_work";
 import { SIGNAGE_TEMPLATES, SignageTemplateId, SignageValues } from "../schema/signage_template";
 import { SignageWork, SignageWorkSchema } from "../schema/signage_work";
-import { createSignageWork, getApprovedSignageWorks, getSignageWorksBySubmitter, updateSignageWork } from "../repositories/firestore";
+import {
+  createSignageWork,
+  deleteSignageValues,
+  getApprovedSignageWorks,
+  getSignageValues,
+  getSignageWorksBySubmitter,
+  updateSignageWork,
+  updateSignageWorkValues,
+} from "../repositories/firestore";
+import { PostStatusConflictError } from "../schema/review";
 import { isPublished, toPublishPeriod } from "./PublicRelations";
-import { RevokeActor, toApproved, toRejected, toRevoked } from "./review";
+import { assertSubmitter, RevokeActor, toApproved, toRejected, toRevoked } from "./review";
 
 // 値がテンプレートの形に合わないときに投げる。エンドポイントで400にする
 export class InvalidSignageValuesError extends Error {}
@@ -58,8 +67,34 @@ export const rejectSignageWork = async (
 ): Promise<SignageWork> =>
   updateSignageWork(id, current => toRejected("signageWork", current, reviewer, note, now));
 
-export const revokeSignageWork = async (id: string, actor: RevokeActor, now: Date = new Date()): Promise<SignageWork> =>
-  updateSignageWork(id, current => toRevoked("signageWork", current, actor, now));
+export const revokeSignageWork = async (id: string, actor: RevokeActor, now: Date = new Date()): Promise<SignageWork> => {
+  const work = await updateSignageWork(id, current => toRevoked("signageWork", current, actor, now));
+  //一覧から外れた作品の値は、写しに残ってもサイネージは使わない。消せなくても取り下げは成功にする
+  await deleteSignageValues(id).catch(err => console.error(`Failed to delete the values of signageWorks/${id}:`, err));
+  return work;
+};
+
+// 投稿した本人が、承認された作品の値を変える。審査は通さない。
+// 審査中は変えられない。審査する人が見た後に、中身が変わらないようにするため
+export const changeSignageValues = async (
+  id: string,
+  values: SignageValues,
+  user: AuthUser,
+  now: Date = new Date(),
+): Promise<SignageValues> =>
+  updateSignageWorkValues(id, { uid: user.uid, email: user.email }, Timestamp.fromDate(now), (current) => {
+    assertSubmitter("signageWork", current, user.uid);
+    if (current.status !== "approved") throw new PostStatusConflictError("signageWork", current.status);
+    return parseTemplateValues(current.templateId, values);
+  });
+
+// サイネージが10秒ごとに読む、作品の値。取り下げや掲載の終わった作品が混ざることがあるので、サイネージは一覧にある作品の値だけを使う
+export const listSignageValues = async (): Promise<SignageStateDto[]> =>
+  Object.entries(await getSignageValues()).map(([id, { values, updatedAt }]) => ({
+    id,
+    values,
+    updatedAt: updatedAt.toDate().toISOString(),
+  }));
 
 const toMyDto = (work: SignageWork): MySignageWorkDto => ({
   id: work.id,

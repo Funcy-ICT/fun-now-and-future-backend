@@ -1,6 +1,6 @@
 import { db } from "../lib/firebase";
 import { z } from "zod";
-import { Timestamp, FieldValue } from "firebase-admin/firestore";
+import { Timestamp, FieldPath, FieldValue } from "firebase-admin/firestore";
 import { ScanEvent } from "../schema/scan_event";
 import { FilterPipelineConfig, FilterPipelineConfigSchema } from "../schema/filter_pipeline";
 import { RetentionConfig, RetentionConfigSchema, RetentionInput } from "../schema/retention";
@@ -16,6 +16,8 @@ import { NodeStatusSchema, NodeStatusData } from "../schema/node_status";
 import { PrAssetSchema, PrAsset } from "../schema/pr_asset";
 import { PostNotFoundError, ReviewedPost } from "../schema/review";
 import { SignageWork, SignageWorkSchema } from "../schema/signage_work";
+import { SignageValueChangeSchema, SignageValuesDocSchema, SignageValuesEntry, SignageValuesEntrySchema } from "../schema/signage_values";
+import { SignageValues } from "../schema/signage_template";
 import { ScanDiagnosticsSchema, ScanDiagnostics } from "../schema/scan_diagnostics";
 import { PendingScanEventSchema, PendingScanEvent } from "../schema/pending_scan_event";
 
@@ -530,7 +532,22 @@ const reviewedPosts = <T extends ReviewedPost>(collection: string, schema: z.Zod
     return result;
   };
 
+  // トランザクションの中で1件を読む。無いか、検証に通らなければ例外を投げる
+  const getInTransaction = async (tx: FirebaseFirestore.Transaction, id: string): Promise<T> => {
+    const doc = await tx.get(db.collection(collection).doc(id));
+    if (!doc.exists) throw new PostNotFoundError(`${collection}/${id} is not found`);
+
+    const parsed = schema.safeParse(doc.data());
+    if (!parsed.success) {
+      console.error(`Invalid data in ${collection} document ${id}:`, parsed.error.issues);
+      throw new PostNotFoundError(`${collection}/${id} is invalid`);
+    }
+    return parsed.data;
+  };
+
   return {
+    getInTransaction,
+
     getApproved: (): Promise<T[]> => readAll(db.collection(collection).where("status", "==", "approved")),
 
     // 投稿した人の投稿を読む。並べ替えはアプリで行う。orderByを付けると複合インデックスが要るため(1人の投稿は多くない)
@@ -559,20 +576,11 @@ const reviewedPosts = <T extends ReviewedPost>(collection: string, schema: z.Zod
     // トランザクションの中で今のドキュメントをbuildに渡す。buildは、変えられなければ例外を投げ、変えるなら書く項目を返す
     update: (id: string, build: (current: T) => Partial<T>): Promise<T> =>
       db.runTransaction(async (tx) => {
-        const ref = db.collection(collection).doc(id);
-        const doc = await tx.get(ref);
-        const parsed = schema.safeParse(doc.data());
-        if (!doc.exists || !parsed.success) {
-          if (doc.exists && !parsed.success) {
-            console.error(`Invalid data in ${collection} document ${id}:`, parsed.error.issues);
-          }
-          throw new PostNotFoundError(`${collection}/${id} is not found`);
-        }
-
-        const updates = build(parsed.data);
+        const current = await getInTransaction(tx, id);
+        const updates = build(current);
         //書いた後の形も確かめる。通らない形で書くと、一覧から外れるだけで気づけないため
-        const next = schema.parse({ ...parsed.data, ...updates });
-        tx.update(ref, updates as FirebaseFirestore.UpdateData<FirebaseFirestore.DocumentData>);
+        const next = schema.parse({ ...current, ...updates });
+        tx.update(db.collection(collection).doc(id), updates as FirebaseFirestore.UpdateData<FirebaseFirestore.DocumentData>);
         return next;
       }),
   };
@@ -590,3 +598,63 @@ export const getApprovedSignageWorks = signageWorks.getApproved;
 export const createSignageWork = signageWorks.create;
 export const updateSignageWork = signageWorks.update;
 export const getSignageWorksBySubmitter = signageWorks.getBySubmitter;
+
+const signageValuesRef = () => db.collection("status").doc("signage_values");
+
+// 作品の値を変える。作品、サイネージが読む写し、履歴を1つのトランザクションで書く。
+// buildは今の作品を受け取り、変えられなければ例外を投げる。今と同じ値なら、何も書かない
+export const updateSignageWorkValues = async (
+  id: string,
+  changedBy: { uid: string; email: string },
+  changedAt: Timestamp,
+  build: (current: SignageWork) => SignageValues,
+): Promise<SignageValues> =>
+  db.runTransaction(async (tx) => {
+    const current = await signageWorks.getInTransaction(tx, id);
+    const values = build(current);
+    const keys = Object.keys(values);
+    if (keys.length === Object.keys(current.values).length && keys.every(key => values[key] === current.values[key])) {
+      return values;
+    }
+
+    tx.update(db.collection("signageWorks").doc(id), { values });
+    const entry: SignageValuesEntry = { values, updatedAt: changedAt };
+    //mergeFieldsにすると、この作品の項目だけが丸ごと入れ替わる(merge: trueでは、前の値の項目が残る)
+    tx.set(signageValuesRef(), { works: { [id]: entry } }, { mergeFields: [new FieldPath("works", id)] });
+    tx.create(db.collection("signage_value_history").doc(), SignageValueChangeSchema.parse({
+      workId: id,
+      templateId: current.templateId,
+      before: current.values,
+      after: values,
+      changedBy,
+      changedAt,
+    }));
+    return values;
+  });
+
+// 取り下げた作品の値を、写しから消す。写しが無ければ何もしない
+export const deleteSignageValues = async (id: string): Promise<void> => {
+  await signageValuesRef().set({ works: { [id]: FieldValue.delete() } }, { mergeFields: [new FieldPath("works", id)] });
+};
+
+// 全作品の値の写しを読む(1回の読み取り)。検証に通らない作品は、ログに残して飛ばす
+export const getSignageValues = async (): Promise<Record<string, SignageValuesEntry>> => {
+  const doc = await signageValuesRef().get();
+  if (!doc.exists) return {};
+
+  const parsed = SignageValuesDocSchema.safeParse(doc.data());
+  if (!parsed.success) {
+    console.error("Invalid data in status/signage_values:", parsed.error.issues);
+    return {};
+  }
+  const result: Record<string, SignageValuesEntry> = {};
+  for (const [id, value] of Object.entries(parsed.data.works)) {
+    const entry = SignageValuesEntrySchema.safeParse(value);
+    if (!entry.success) {
+      console.error(`Invalid data of ${id} in status/signage_values:`, entry.error.issues);
+      continue;
+    }
+    result[id] = entry.data;
+  }
+  return result;
+};

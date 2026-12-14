@@ -111,3 +111,27 @@ export type SignageWorkDto = z.infer<typeof SignageWorkDtoSchema>;
 export const SignageWorksResponseSchema = z.object({
   works: z.array(SignageWorkDtoSchema),
 }).openapi("SignageWorksResponse");
+
+// POST /signage-works/{id}/values で受け取る形。一部だけではなく、全部の値を送る
+export const SignageValuesInputSchema = z.strictObject({
+  values: SignageValuesDtoSchema,
+}).openapi("SignageValuesInput");
+
+// POST /signage-works/{id}/values のレスポンス(200)
+export const SignageValuesChangedResponseSchema = z.object({
+  id: z.string().openapi({ example: EXAMPLE_ID }),
+  values: SignageValuesDtoSchema,
+}).openapi("SignageValuesChangedResponse");
+
+// GET /signage/state の1件
+export const SignageStateDtoSchema = z.object({
+  id: z.string().openapi({ description: "作品のid。/signage/worksに無いidなら使わない", example: EXAMPLE_ID }),
+  values: SignageValuesDtoSchema,
+  updatedAt: z.iso.datetime().openapi({ description: "値を変えた日時", example: "2027-01-20T03:00:00.000Z" }),
+}).openapi("SignageState");
+export type SignageStateDto = z.infer<typeof SignageStateDtoSchema>;
+
+// GET /signage/state のレスポンス(200)
+export const SignageStateResponseSchema = z.object({
+  works: z.array(SignageStateDtoSchema),
+}).openapi("SignageStateResponse");
