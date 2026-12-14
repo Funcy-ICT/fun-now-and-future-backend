@@ -216,7 +216,7 @@ node cloud/scripts/check-deploy.mjs --send
 | 設定 | サービスアカウント、環境変数、誰が呼べるか（`ingest`は誰でも、`worker`は`fnaf-invoker`） |
 | ルート | `ingest`に`/pr-assets`、`/signage-works`と`worker`のルートが無い（404）。`/doc`にも無い。`worker`に`ingest`と`app`のルートが無い |
 | 認証 | `ingest`は、APIキーが無いか違うと401。`worker`は、トークンが無いと401か403、ログインしている人のトークンなら200 |
-| Firestore | `/signage/assets`と`/signage/works`が200、存在しないlocationの`/getCongestion`と`/getCongestionHistory`が404。500なら、`GCLOUD_PROJECT`、`fnaf-ingest`の権限、複合インデックスのどれかを疑い、ログを見る |
+| Firestore | `/signage/assets`、`/signage/works`、`/signage/state`が200、存在しないlocationの`/getCongestion`と`/getCongestionHistory`が404。500なら、`GCLOUD_PROJECT`、`fnaf-ingest`の権限、複合インデックスのどれかを疑い、ログを見る |
 | 受信から集計まで（`--send`） | テストのデータを1件送り、集計されて`/getCongestion`に出るまで待つ（最大10分）。Pub/Subのプッシュ、`fnaf-invoker`のトークン、Cloud Schedulerも通る |
 
 * `--send`は、location、nodeIdとも`deploy_check`のデータを残す（[テストのデータの片付け](#テストのデータの片付け)）
