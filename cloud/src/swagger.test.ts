@@ -16,6 +16,7 @@ describe("swagger", () => {
 			"/health",
 			"/receiveSensorData",
 			"/signage/assets",
+			"/signage/state",
 			"/signage/works",
 		]);
 	});
@@ -42,6 +43,7 @@ describe("swagger", () => {
 			"/pr-assets/{id}/withdraw",
 			"/signage-works",
 			"/signage-works/mine",
+			"/signage-works/{id}/values",
 			"/signage-works/{id}/withdraw",
 		]);
 		expect(doc.info.description).toBe("投稿画面と管理画面向けのエンドポイント");

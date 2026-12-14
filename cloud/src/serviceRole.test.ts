@@ -24,6 +24,7 @@ describe("createApp", () => {
 		expect(await status("app", "GET", "/getCongestion")).toBe(404);
 		expect(await status("app", "GET", "/signage/assets")).toBe(404);
 		expect(await status("app", "GET", "/signage/works")).toBe(404);
+		expect(await status("app", "GET", "/signage/state")).toBe(404);
 		expect(await status("app", "POST", "/aggregate")).toBe(404);
 		expect(await status("app", "POST", "/pubsub/scan-events")).toBe(404);
 		expect(await status("app", "POST", "/internal/batch/calc-max-device")).toBe(404);
@@ -38,6 +39,7 @@ describe("createApp", () => {
 			expect(await status(role, "GET", "/signage-works/mine")).toBe(404);
 			expect(await status(role, "POST", "/signage-works")).toBe(404);
 			expect(await status(role, "POST", "/signage-works/x/withdraw")).toBe(404);
+			expect(await status(role, "POST", "/signage-works/x/values")).toBe(404);
 		}
 		expect(await status("app", "GET", "/pr-assets/mine")).not.toBe(404);
 		expect(await status("app", "GET", "/signage-works/mine")).not.toBe(404);
