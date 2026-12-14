@@ -123,6 +123,8 @@ const checkIngest = async (apiKey) => {
   check(assets.status === 200, "GET /signage/assets が200(APIキーとFirestoreの読み出し)", assets.status);
   const works = await call(base, "GET", "/signage/works");
   check(works.status === 200, "GET /signage/works が200", works.status);
+  const state = await call(base, "GET", "/signage/state");
+  check(state.status === 200, "GET /signage/state が200", state.status);
   // 存在しないlocationで呼ぶ。データが無くても、複合インデックスが無ければ500になる
   const missing = `missing_${Date.now()}`;
   const latest = await call(base, "GET", `/getCongestion?location=${missing}`);
