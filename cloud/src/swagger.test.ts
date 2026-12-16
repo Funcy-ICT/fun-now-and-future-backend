@@ -41,6 +41,7 @@ describe("swagger", () => {
 			"/pr-assets",
 			"/pr-assets/mine",
 			"/pr-assets/{id}/withdraw",
+			"/qr/{id}",
 			"/signage-works",
 			"/signage-works/mine",
 			"/signage-works/{id}/values",
