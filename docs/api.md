@@ -36,6 +36,7 @@
 | `GET /signage-works/mine` | 投稿画面（ダッシュボード） | Auth0のアクセストークン | 自分のLottieの作品の一覧（新しい順）。`app`だけに載る |
 | `POST /signage-works/{id}/withdraw` | 投稿画面（ダッシュボード） | Auth0のアクセストークン | 自分のLottieの作品を取り下げる。`app`だけに載る |
 | `POST /signage-works/{id}/values` | 投稿画面（ダッシュボード） | Auth0のアクセストークン | 承認された自分のLottieの作品の値を変える。審査は通さず、履歴が残る。`app`だけに載る |
+| `GET /qr/{id}` | QRコードを読んだ人のスマホ | なし | Lottieの作品のQRコードの飛び先へ転送する。読まれた時刻と、そのときの作品の値だけを記録する。`app`だけに載る |
 
 * `level`が`null`のときの読み方など、フロント向けの説明は[#25](https://github.com/Funcy-ICT/fun-now-and-future-backend/issues/25)
 
