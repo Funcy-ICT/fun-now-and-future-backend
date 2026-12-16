@@ -8,6 +8,7 @@ import { pubsubPushRoute } from "./controllers/pubsub_push";
 import { batchRoute } from "./controllers/batch";
 import { prAssetRoute } from "./controllers/pr_asset";
 import { signageWorkRoute } from "./controllers/signage_work";
+import { signageQrRoute } from "./controllers/signage_qr";
 import { appCorsMiddleware } from "./middlewares/app_cors";
 import { HealthResponseSchema } from "./schema/api/common";
 
@@ -80,6 +81,8 @@ export const createApp = (role: ServiceRole): OpenAPIHono => {
     app.use("/signage-works/*", appCorsMiddleware);
     app.route("/", prAssetRoute);
     app.route("/", signageWorkRoute);
+    //サイネージのQRコードを読んだ人のスマホから、認証なしで開く。書き込みがあるので、読む権限しか無いingestには置かない
+    app.route("/", signageQrRoute);
     app.openAPIRegistry.registerComponent("securitySchemes", "BearerAuth", {
       type: "http",
       scheme: "bearer",

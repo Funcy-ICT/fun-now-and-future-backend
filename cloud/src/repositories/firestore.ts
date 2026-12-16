@@ -18,6 +18,7 @@ import { PostNotFoundError, ReviewedPost } from "../schema/review";
 import { SignageWork, SignageWorkSchema } from "../schema/signage_work";
 import { SignageValueChangeSchema, SignageValuesDocSchema, SignageValuesEntry, SignageValuesEntrySchema } from "../schema/signage_values";
 import { SignageValues } from "../schema/signage_template";
+import { SignageQrScan, SignageQrScanSchema } from "../schema/signage_qr_scan";
 import { ScanDiagnosticsSchema, ScanDiagnostics } from "../schema/scan_diagnostics";
 import { PendingScanEventSchema, PendingScanEvent } from "../schema/pending_scan_event";
 
@@ -596,6 +597,7 @@ export const getPrAssetsBySubmitter = prAssets.getBySubmitter;
 const signageWorks = reviewedPosts<SignageWork>("signageWorks", SignageWorkSchema);
 export const getApprovedSignageWorks = signageWorks.getApproved;
 export const createSignageWork = signageWorks.create;
+export const getSignageWork = signageWorks.get;
 export const updateSignageWork = signageWorks.update;
 export const getSignageWorksBySubmitter = signageWorks.getBySubmitter;
 
@@ -657,4 +659,9 @@ export const getSignageValues = async (): Promise<Record<string, SignageValuesEn
     result[id] = entry.data;
   }
   return result;
+};
+
+// QRコードが読まれた記録を足す
+export const saveSignageQrScan = async (scan: SignageQrScan): Promise<void> => {
+  await db.collection("signage_qr_scans").add(SignageQrScanSchema.parse(scan));
 };

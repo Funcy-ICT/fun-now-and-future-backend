@@ -6,6 +6,7 @@ import { getApiKey } from "./lib/api_key";
 import { getAuth0Config } from "./lib/auth0";
 import { getPrAssetPrivateBucket } from "./lib/storage";
 import { getAppAllowedOrigins } from "./lib/app_origins";
+import { getQrDestination } from "./lib/qr_destination";
 
 const role = getServiceRole();
 if (role === "all") {
@@ -27,6 +28,8 @@ if (role === "app") {
   getAuth0Config();
   getPrAssetPrivateBucket();
   getAppAllowedOrigins();
+  //QRコードの飛び先は、無くてもよい。あるのに形が違えば、ここで失敗させる
+  getQrDestination("recruit");
 }
 
 //サーバー起動
