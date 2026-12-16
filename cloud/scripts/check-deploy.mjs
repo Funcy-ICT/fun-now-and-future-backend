@@ -166,8 +166,11 @@ const checkApp = async (origins) => {
   }
   const doc = await call(base, "GET", "/doc");
   const paths = Object.keys(doc.json?.paths ?? {});
-  check(doc.status === 200 && paths.includes("/pr-assets/mine") && paths.every(p => p === "/health" || p.startsWith("/pr-assets") || p.startsWith("/signage-works")),
-    "/docに/pr-assetsと/signage-works、/healthだけがある", paths.join(", "));
+  check(doc.status === 200 && paths.includes("/pr-assets/mine") && paths.every(p => p === "/health" || p.startsWith("/pr-assets") || p.startsWith("/signage-works") || p.startsWith("/qr/")),
+    "/docに/pr-assetsと/signage-works、/qr、/healthだけがある", paths.join(", "));
+
+  const qr = await call(base, "GET", `/qr/missing_${Date.now()}`);
+  check(qr.status === 404, "無い作品の GET /qr/{id} が404", qr.status);
 
   // 許したオリジンにだけ、Access-Control-Allow-Originを返す
   const preflight = (origin) => call(base, "OPTIONS", "/pr-assets/mine", {
