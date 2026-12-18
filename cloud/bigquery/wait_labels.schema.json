@@ -1,0 +1,7 @@
+[
+  { "name": "visitId", "type": "STRING", "mode": "NULLABLE" },
+  { "name": "location", "type": "STRING", "mode": "REQUIRED" },
+  { "name": "joinedAt", "type": "TIMESTAMP", "mode": "REQUIRED" },
+  { "name": "waitMinutes", "type": "FLOAT64", "mode": "REQUIRED" },
+  { "name": "source", "type": "STRING", "mode": "REQUIRED" }
+]
