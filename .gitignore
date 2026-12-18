@@ -67,3 +67,11 @@ node_modules/
 
 # dataconnect generated files
 .dataconnect
+
+# ml/（Python）
+ml/.venv/
+ml/data/
+ml/models/
+__pycache__/
+.pytest_cache/
+*.egg-info/
