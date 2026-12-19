@@ -98,6 +98,7 @@ src/
 BigQueryサブスクリプションでメタデータの書き込みを有効にするので、`message_id`などの列も含む。
 `cloud/bigquery/`の`scan_events.schema.json`と`aggregate_runs.schema.json`は、BigQueryのテーブルの列の定義。
 `ScanEventSchema`、`AggregateRunSchema`との突き合わせテスト（`src/testing/bq_schema.ts`）で使う。
+`wait_labels.schema.json`は、待ち時間の正解のテーブル。使うのは`ml/`だけで、突き合わせのテストも`ml/tests/`にある。
 
 ## ローカル開発・テスト手順
 
