@@ -2,7 +2,8 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
+    # feature/dynamic-signageは、Lottieの作品をmainに入れる前にまとめるブランチ
+    branches: [main, feature/dynamic-signage]
   push:
     branches: [main]
 
