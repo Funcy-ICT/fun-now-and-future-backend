@@ -51,7 +51,7 @@ describe("getCongestionHistory", () => {
 			expect(json.count).toBe(2);
 			// windowStart降順で返るので、新しい方(windowStart2)が先頭になる
 			expect(json.data[0].uniqueDeviceCount).toBe(60);
-			expect(json.data[0].level).toBe(9); // ceil(60/50*9)=ceil(10.8)=11だが上限クランプで9
+			expect(json.data[0].level).toBe(5); // ceil(60/50*5)=6だが上限クランプで5
 			expect(json.data[1].uniqueDeviceCount).toBe(10);
 		} finally {
 			await doc1.delete();

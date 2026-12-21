@@ -5,7 +5,7 @@
 ## 何をするか
 
 - 食堂やバス停に置いたESP32が、周りのBLE端末を検出して、1分ごとにバックエンドへ送る
-- バックエンドは、5分ごとに場所ごとの台数を数え、その場所・曜日のいつもの混み具合（基準値）と比べて、混雑度を1〜9で出す
+- バックエンドは、5分ごとに場所ごとの台数を数え、その場所・曜日のいつもの混み具合（基準値）と比べて、混雑度を1〜5で出す
 - サイネージは、混雑度と広報の画像を、バックエンドから受け取って表示する
 
 担当は、バックエンド（このリポジトリ）、フロント（サイネージ。[Fun_NowAndFuture_demo](https://github.com/Funcy-ICT/Fun_NowAndFuture_demo)）、ハード（ESP32のファームウェア）に分かれている。管理画面（`admin/`）もこのリポジトリにある。
@@ -21,7 +21,7 @@
 | データの流れ | 受信したデータはPub/Subを通り、生データはBigQueryに、集計に使う分はFirestoreに入る。受信（`ingest`）と処理（`worker`）は別のCloud Runサービス | [ADR 0010](adr/0010-raw-data-to-bigquery-via-pubsub.md)、[configuration.md](configuration.md)の「サービスの分け方」、[api.md](api.md)の「内部用のエンドポイント」 |
 | 保存の単位 | ESP32のPOST 1回分を、1ドキュメントにまとめる | [ADR 0003](adr/0003-pending-scans-one-document-per-post.md) |
 | 数える対象 | 受信した端末はすべて残し、数えるのはAppleの本体端末（Nearby Infoを送るもの）だけ。絞り込みは集計のときに行い、条件は設定で変えられる | [ADR 0004](adr/0004-count-target-filter-and-accessory-exclusion.md)、[ADR 0007](adr/0007-filter-pipeline.md) |
-| 混雑度の決め方 | 場所・曜日ごとの基準値に対する比を、1〜9にする。基準値は毎日のバッチで、休業日やノードが止まった日を除いて計算する | [ADR 0008](adr/0008-congestion-level-and-baseline.md)、[ADR 0009](adr/0009-baseline-valid-days-and-lookback.md) |
+| 混雑度の決め方 | 場所・曜日ごとの基準値に対する比を、1〜5にする。基準値は毎日のバッチで、休業日やノードが止まった日を除いて計算する | [ADR 0008](adr/0008-congestion-level-and-baseline.md)、[ADR 0020](adr/0020-congestion-level-five-steps.md)、[ADR 0009](adr/0009-baseline-valid-days-and-lookback.md) |
 | 混雑度の読み方 | `level`は場所をまたいで比べられない。`level`が`null`のときは、`stale`でデータが古いのか、基準値がまだ無いのかを見分ける | [#25](https://github.com/Funcy-ICT/fun-now-and-future-backend/issues/25)、Swaggerの`CongestionStatus` |
 | 設置してすぐの期間 | 基準値が揃うまで、数週間は`level`が`null`のまま。デモでは基準値を手で入れる | [configuration.md](configuration.md)の「基準値（max_devices）の手動投入」 |
 | 広報の画像 | 画像は公開バケットから直接配る。APIが返すのは、掲載中のものの一覧とURLだけ | [ADR 0006](adr/0006-signage-asset-delivery.md) |

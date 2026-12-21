@@ -6,9 +6,12 @@ import { CongestionHistoryEntry, CongestionStatus } from "../schema/api/signage"
 
 const STALE_THRESHOLD_MS = 15 * 60 * 1000; // 5分ウィンドウ3回分。ウィンドウの確定と書き込み遅延を差し引いた実効マージンは約2回分
 
+// 混雑度の段階の数(ADR 0020)
+const LEVELS = 5;
+
 export const toLevel = (count: number, maxDevice: MaxDeviceData | null): number | null => {
   if (maxDevice === null) return null; // 基準値が未発行。キャリブレーション中として扱う
-  return Math.min(9, Math.max(1, Math.ceil((count / maxDevice.baseline) * 9)));
+  return Math.min(LEVELS, Math.max(1, Math.ceil((count / maxDevice.baseline) * LEVELS)));
 };
 
 export const getCongestionStatus = async (location: string): Promise<CongestionStatus | null> => {

@@ -5,7 +5,7 @@ import { Timestamp } from "firebase-admin/firestore";
 export const MaxDeviceSchema = z.object({
   location: z.string().min(1, "location is required"),
   weekday: z.number().int().min(0).max(6, "weekday must be between 0 and 6"),
-  baseline: z.number().min(9, "baseline must be at least 9"), // 9段階のlevelが成立する最小値
+  baseline: z.number().min(9, "baseline must be at least 9"), // 基準値の下限。MIN_BASELINEと同じ
   percentile: z.number(),
   p50: z.number(),
   p05: z.number(),

@@ -15,7 +15,7 @@ export const DEFAULT_BASELINE_SETTINGS = {
 
 export type BaselineSettings = { [K in keyof typeof DEFAULT_BASELINE_SETTINGS]: number };
 
-// 9段階が成立する最小条件なので、設定にしない(issue #24 Decision 6)
+// 台数が少ない場所では1台の差で混雑度が大きく動くので、これより小さい基準値は使わない。設定にはしない(ADR 0009, 0020)
 export const MIN_BASELINE = 9;
 
 const hour = z.number().int().min(0).max(24);
