@@ -99,7 +99,7 @@ const checkIngest = async (apiKey) => {
   check(health.status === 200, "GET /health が200", health.status);
 
   // 投稿画面と管理画面向けのルート(app)は、ingestに載っていてはいけない
-  for (const [method, path] of [["GET", "/pr-assets/mine"], ["POST", "/pr-assets"], ["POST", "/pr-assets/x/withdraw"]]) {
+  for (const [method, path] of [["GET", "/pr-assets/mine"], ["POST", "/pr-assets"], ["POST", "/pr-assets/x/withdraw"], ["POST", "/signage-works"]]) {
     const res = await call(base, method, path);
     check(res.status === 404, `${method} ${path} が404(appのルートが無い)`, res.status);
   }
@@ -110,8 +110,8 @@ const checkIngest = async (apiKey) => {
   }
   const doc = await call(base, "GET", "/doc");
   const paths = Object.keys(doc.json?.paths ?? {});
-  check(doc.status === 200 && paths.includes("/receiveSensorData") && !paths.some(p => p.startsWith("/pr-assets")),
-    "/docに受信のルートがあり、/pr-assetsが無い", paths.join(", "));
+  check(doc.status === 200 && paths.includes("/receiveSensorData") && !paths.some(p => p.startsWith("/pr-assets") || p.startsWith("/signage-works")),
+    "/docに受信のルートがあり、/pr-assetsと/signage-worksが無い", paths.join(", "));
 
   const noKey = await call(base, "POST", "/receiveSensorData", { body: {} });
   check(noKey.status === 401, "APIキーが無い受信が401", noKey.status);
@@ -121,6 +121,10 @@ const checkIngest = async (apiKey) => {
   // ここからはFirestoreを読む。500なら、GCLOUD_PROJECT、fnaf-ingestの権限、複合インデックスのどれかを疑い、ingestのログを見る
   const assets = await call(base, "GET", "/signage/assets", { headers: { "x-api-key": apiKey } });
   check(assets.status === 200, "GET /signage/assets が200(APIキーとFirestoreの読み出し)", assets.status);
+  const works = await call(base, "GET", "/signage/works");
+  check(works.status === 200, "GET /signage/works が200", works.status);
+  const state = await call(base, "GET", "/signage/state");
+  check(state.status === 200, "GET /signage/state が200", state.status);
   // 存在しないlocationで呼ぶ。データが無くても、複合インデックスが無ければ500になる
   const missing = `missing_${Date.now()}`;
   const latest = await call(base, "GET", `/getCongestion?location=${missing}`);
@@ -152,7 +156,7 @@ const checkApp = async (origins) => {
   check(health.status === 200, "GET /health が200", health.status);
 
   // 認証はアプリの中で行う。トークンが無ければ、本文を読む前に401を返す
-  for (const [method, path] of [["GET", "/pr-assets/mine"], ["POST", "/pr-assets"], ["POST", "/pr-assets/x/withdraw"]]) {
+  for (const [method, path] of [["GET", "/pr-assets/mine"], ["POST", "/pr-assets"], ["POST", "/pr-assets/x/withdraw"], ["GET", "/signage-works/mine"], ["POST", "/signage-works"]]) {
     const res = await call(base, method, path);
     check(res.status === 401, `トークンが無い ${method} ${path} が401`, res.status);
   }
@@ -162,8 +166,8 @@ const checkApp = async (origins) => {
   }
   const doc = await call(base, "GET", "/doc");
   const paths = Object.keys(doc.json?.paths ?? {});
-  check(doc.status === 200 && paths.includes("/pr-assets/mine") && paths.every(p => p === "/health" || p.startsWith("/pr-assets")),
-    "/docに/pr-assetsと/healthだけがある", paths.join(", "));
+  check(doc.status === 200 && paths.includes("/pr-assets/mine") && paths.every(p => p === "/health" || p.startsWith("/pr-assets") || p.startsWith("/signage-works")),
+    "/docに/pr-assetsと/signage-works、/healthだけがある", paths.join(", "));
 
   // 許したオリジンにだけ、Access-Control-Allow-Originを返す
   const preflight = (origin) => call(base, "OPTIONS", "/pr-assets/mine", {

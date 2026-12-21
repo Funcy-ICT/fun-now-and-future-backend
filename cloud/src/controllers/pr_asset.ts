@@ -8,7 +8,7 @@ import { InvalidPrAssetFileError } from "../services/pr_asset_file";
 import { submitPrAsset } from "../services/pr_asset_submit";
 import { PublishPeriodEndedError } from "../services/PublicRelations";
 import { MyPrAssetsResponseSchema, PrAssetIdParamSchema, WithdrawPrAssetResponseSchema } from "../schema/api/my_pr_assets";
-import { PrAssetNotFoundError, PrAssetStatusConflictError } from "../schema/pr_asset";
+import { PostNotFoundError, PostStatusConflictError } from "../schema/review";
 import { listMyPrAssets } from "../services/my_pr_assets";
 import { revokePrAsset } from "../services/pr_asset_review";
 
@@ -123,10 +123,10 @@ export const createPrAssetRoute = (auth: AuthMiddleware) => {
         await revokePrAsset(id, { user: c.get("user"), role: "submitter" });
         return c.json({ id, status: "revoked" as const }, 200);
       } catch (err) {
-        if (err instanceof PrAssetNotFoundError) {
+        if (err instanceof PostNotFoundError) {
           return c.json({ status: "error" as const, message: "Not found" }, 404);
         }
-        if (err instanceof PrAssetStatusConflictError) {
+        if (err instanceof PostStatusConflictError) {
           return c.json({ status: "error" as const, message: err.message }, 409);
         }
         throw err;

@@ -21,7 +21,8 @@ src/
 ├── controllers/           # HTTPの受け口（リクエスト検証・レスポンス整形）
 │   ├── sensor.ts          # /receiveSensorData, /aggregate
 │   ├── pubsub_push.ts     # /pubsub/scan-events（Pub/Subのプッシュを受けてpending_scansに保存）
-│   ├── signage.ts         # /getCongestion, /getCongestionHistory, /signage/assets
+│   ├── signage.ts         # /getCongestion, /getCongestionHistory, /signage/assets, /signage/works, /signage/state
+│   ├── signage_work.ts    # POST /signage-works（Lottieの作品の投稿）、GET /signage-works/mine、POST /signage-works/{id}/withdraw、POST /signage-works/{id}/values
 │   ├── pr_asset.ts        # POST /pr-assets（投稿）、GET /pr-assets/mine、POST /pr-assets/{id}/withdraw（ダッシュボード）
 │   └── batch.ts           # /internal/batch/calc-max-device
 ├── services/              # ビジネスロジック
@@ -41,6 +42,8 @@ src/
 │   ├── pr_asset_file.ts   # 投稿された画像の種類の判定と、EXIFなどのメタデータの除去
 │   ├── pr_asset_submit.ts # 投稿の受け付け（画像を非公開のバケットに置き、pendingで保存する）
 │   ├── pr_asset_review.ts # 投稿の承認（公開バケットへのコピー）、却下、取り下げ（公開バケットからの削除）
+│   ├── review.ts          # 審査のある投稿に共通の、承認、却下、取り下げでの状態の変え方
+│   ├── signage_work.ts    # Lottieの作品の受け付け、審査、取り下げ、一覧、値の変更
 │   ├── my_pr_assets.ts    # 投稿した人のダッシュボードに出す、自分の投稿の一覧
 │   ├── statistics.ts      # 中央値・パーセンタイル(最近傍順位法)
 │   ├── baseline_settings.ts # 基準値の設定の解決(locationの上書き→全体の既定値→コードの既定値)
@@ -65,6 +68,7 @@ src/
 │   │   ├── signage.ts     # /getCongestion, /getCongestionHistory, /signage/assets
 │   │   ├── admin_config.ts # 管理画面から受け取る設定の形(保存の時点で厳しく検証する)
 │   │   ├── pr_asset_submit.ts # POST /pr-assets で受け取る形(multipart)
+│   │   ├── signage_work.ts # /signage-works、GET /signage/works、GET /signage/state
 │   │   ├── my_pr_assets.ts # GET /pr-assets/mine、POST /pr-assets/{id}/withdraw
 │   │   └── sensor.ts      # /receiveSensorData のレスポンス
 │   ├── sensor_data.ts     # /receiveSensorData のリクエスト
@@ -75,6 +79,10 @@ src/
 │   ├── node_status.ts     # node_health_stats
 │   ├── node_last_seen.ts  # status/node_last_seen(ノードの最終受信時刻と状態)
 │   ├── pr_asset.ts        # prAssets（掲載許諾の版CONSENT_VERSIONと、投稿で選べるタグPR_ASSET_TAGSも置く。文言はdocs/consent.md）
+│   ├── signage_template.ts # Lottieのテンプレートと、テンプレートごとの値の形
+│   ├── signage_work.ts    # signageWorks
+│   ├── signage_values.ts  # status/signage_values(サイネージが読む、全作品の値の写し)、signage_value_history(値を変えた記録)
+│   ├── review.ts          # 審査のある投稿に共通の項目と、エラー
 │   ├── scan_diagnostics.ts # scan_diagnostics
 │   ├── pending_scan_event.ts # pending_scans
 │   ├── filter_pipeline.ts # フィルタの段の設定、config/filter_pipeline
