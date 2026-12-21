@@ -1,7 +1,8 @@
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import * as storageRepository from "./repositories/storage";
-import { CONSENT_VERSION, PrAssetNotFoundError, PrAssetSchema, PrAssetStatusConflictError } from "./schema/pr_asset";
+import { CONSENT_VERSION, PrAssetSchema } from "./schema/pr_asset";
+import { PostNotFoundError, PostStatusConflictError } from "./schema/review";
 import { listPublishedPrAssets } from "./services/PublicRelations";
 import { approvePrAsset, rejectPrAsset, revokePrAsset } from "./services/pr_asset_review";
 
@@ -89,12 +90,12 @@ describe("承認, 却下, 取り下げ", () => {
 		test("pending以外は409にし、公開バケットに置かない", async () => {
 			await seed("review-approve-rejected", "rejected");
 
-			await expect(approvePrAsset("review-approve-rejected", admin, now)).rejects.toThrow(PrAssetStatusConflictError);
+			await expect(approvePrAsset("review-approve-rejected", admin, now)).rejects.toThrow(PostStatusConflictError);
 			expect(await exists(publicFile("review-approve-rejected"))).toBe(false);
 		});
 
 		test("無いidは、無いとして例外を投げる", async () => {
-			await expect(approvePrAsset("review-missing", admin, now)).rejects.toThrow(PrAssetNotFoundError);
+			await expect(approvePrAsset("review-missing", admin, now)).rejects.toThrow(PostNotFoundError);
 		});
 
 		test("コピーの間に取り下げられたら、409にし、公開したファイルを消す", async () => {
@@ -105,7 +106,7 @@ describe("承認, 却下, 取り下げ", () => {
 				await docOf(id).update({ status: "revoked" });
 			});
 
-			await expect(approvePrAsset("review-approve-race", admin, now)).rejects.toThrow(PrAssetStatusConflictError);
+			await expect(approvePrAsset("review-approve-race", admin, now)).rejects.toThrow(PostStatusConflictError);
 			expect((await readAsset("review-approve-race")).status).toBe("revoked");
 			expect(await exists(publicFile("review-approve-race"))).toBe(false);
 		});
@@ -118,7 +119,7 @@ describe("承認, 却下, 取り下げ", () => {
 				await docOf(id).update({ status: "approved" });
 			});
 
-			await expect(approvePrAsset("review-approve-twice", admin, now)).rejects.toThrow(PrAssetStatusConflictError);
+			await expect(approvePrAsset("review-approve-twice", admin, now)).rejects.toThrow(PostStatusConflictError);
 			expect(await exists(publicFile("review-approve-twice"))).toBe(true);
 		});
 	});
@@ -147,7 +148,7 @@ describe("承認, 却下, 取り下げ", () => {
 		test("承認済みは却下できない(409)", async () => {
 			await seed("review-reject-approved", "approved");
 
-			await expect(rejectPrAsset("review-reject-approved", admin, undefined, now)).rejects.toThrow(PrAssetStatusConflictError);
+			await expect(rejectPrAsset("review-reject-approved", admin, undefined, now)).rejects.toThrow(PostStatusConflictError);
 		});
 	});
 
@@ -177,15 +178,15 @@ describe("承認, 却下, 取り下げ", () => {
 			await seed("review-revoke-other");
 			await seed("review-revoke-other-rejected", "rejected");
 
-			await expect(revokePrAsset("review-revoke-other", { user: other, role: "submitter" }, now)).rejects.toThrow(PrAssetNotFoundError);
-			await expect(revokePrAsset("review-revoke-other-rejected", { user: other, role: "submitter" }, now)).rejects.toThrow(PrAssetNotFoundError);
+			await expect(revokePrAsset("review-revoke-other", { user: other, role: "submitter" }, now)).rejects.toThrow(PostNotFoundError);
+			await expect(revokePrAsset("review-revoke-other-rejected", { user: other, role: "submitter" }, now)).rejects.toThrow(PostNotFoundError);
 			expect((await readAsset("review-revoke-other")).status).toBe("pending");
 		});
 
 		test("却下済みは、取り下げられない(409)", async () => {
 			await seed("review-revoke-rejected", "rejected");
 
-			await expect(revokePrAsset("review-revoke-rejected", { user: admin, role: "admin" }, now)).rejects.toThrow(PrAssetStatusConflictError);
+			await expect(revokePrAsset("review-revoke-rejected", { user: admin, role: "admin" }, now)).rejects.toThrow(PostStatusConflictError);
 		});
 
 		test("画像の削除に失敗すると例外を投げ、もう一度取り下げると、画像が消え、最初に取り下げた人と時刻は変わらない", async () => {
@@ -209,7 +210,7 @@ describe("承認, 却下, 取り下げ", () => {
 			await seed("review-revoke-other-revoked", "revoked");
 			await publicFile("review-revoke-other-revoked").save(Buffer.from("image"), { contentType: "image/png", resumable: false });
 
-			await expect(revokePrAsset("review-revoke-other-revoked", { user: other, role: "submitter" }, now)).rejects.toThrow(PrAssetNotFoundError);
+			await expect(revokePrAsset("review-revoke-other-revoked", { user: other, role: "submitter" }, now)).rejects.toThrow(PostNotFoundError);
 			expect(await exists(publicFile("review-revoke-other-revoked"))).toBe(true);
 		});
 	});
