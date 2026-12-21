@@ -117,6 +117,8 @@ describe("hono rpc", () => {
 			client.receiveSensorData.$post();
 			// @ts-expect-error idは必須
 			appClient["pr-assets"][":id"].withdraw.$post({});
+			// @ts-expect-error 知らないテンプレートは選べない
+			appClient["signage-works"].$post({ json: { templateId: "unknown", title: "t", values: {}, publishFrom: "2027-01-15", consentVersion: "2026-10-draft" } });
 			// @ts-expect-error 投稿には画像が要る
 			appClient["pr-assets"].$post({ form: { tag: "お知らせ", title: "t", publishFrom: "2026-11-06", consentVersion: "2026-10-draft" } });
 		};

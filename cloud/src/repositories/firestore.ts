@@ -1,6 +1,6 @@
 import { db } from "../lib/firebase";
 import { z } from "zod";
-import { Timestamp, FieldValue } from "firebase-admin/firestore";
+import { Timestamp, FieldPath, FieldValue } from "firebase-admin/firestore";
 import { ScanEvent } from "../schema/scan_event";
 import { FilterPipelineConfig, FilterPipelineConfigSchema } from "../schema/filter_pipeline";
 import { RetentionConfig, RetentionConfigSchema, RetentionInput } from "../schema/retention";
@@ -13,7 +13,12 @@ import { ExcludedDayInput } from "../schema/excluded_day";
 import { CongestionRecord, CongestionRecordInput, CongestionRecordSchema } from "../schema/congestion_record";
 import { MaxDeviceSchema, MaxDeviceData, MaxDeviceInput } from "../schema/max_device";
 import { NodeStatusSchema, NodeStatusData } from "../schema/node_status";
-import { PrAssetSchema, PrAsset, PrAssetNotFoundError } from "../schema/pr_asset";
+import { PrAssetSchema, PrAsset } from "../schema/pr_asset";
+import { PostNotFoundError, ReviewedPost } from "../schema/review";
+import { SignageWork, SignageWorkSchema } from "../schema/signage_work";
+import { SignageValueChangeSchema, SignageValuesDocSchema, SignageValuesEntry, SignageValuesEntrySchema } from "../schema/signage_values";
+import { SignageValues } from "../schema/signage_template";
+import { SignageQrScan, SignageQrScanSchema } from "../schema/signage_qr_scan";
 import { ScanDiagnosticsSchema, ScanDiagnostics } from "../schema/scan_diagnostics";
 import { PendingScanEventSchema, PendingScanEvent } from "../schema/pending_scan_event";
 
@@ -513,71 +518,150 @@ export const getBaselineConfig = async (): Promise<BaselineConfig | null> => {
   return parsed.data;
 };
 
-export const getApprovedPrAssets = async (): Promise<PrAsset[]> => {
-  const result: PrAsset[] = [];
-  const snapshot = await db.collection("prAssets").where("status", "==", "approved").get();
-
-  for (const doc of snapshot.docs) {
-    const parsed = PrAssetSchema.safeParse(doc.data());
-    if (!parsed.success) {
-      console.error(`Invalid data in prAssets document ${doc.id}:`, parsed.error.issues);
-      continue;
-    }
-    result.push(parsed.data);
-  }
-  return result;
-};
-// 投稿を保存する。idはUUIDで重ならないはずだが、重なっても前の投稿を上書きしないよう、createにする
-export const createPrAsset = async (asset: PrAsset): Promise<void> => {
-  await db.collection("prAssets").doc(asset.id).create(asset);
-};
-
-// 1件を読む。無いか、検証に通らなければnull
-export const getPrAsset = async (id: string): Promise<PrAsset | null> => {
-  const doc = await db.collection("prAssets").doc(id).get();
-  if (!doc.exists) return null;
-
-  const parsed = PrAssetSchema.safeParse(doc.data());
-  if (!parsed.success) {
-    console.error(`Invalid data in prAssets document ${id}:`, parsed.error.issues);
-    return null;
-  }
-  return parsed.data;
-};
-
-// 状態を変える。読んだ後に別の操作(承認と取り下げが同時に来たときなど)で変わっていても上書きしないよう、
-// トランザクションの中で今のドキュメントをbuildに渡す。buildは、変えられなければ例外を投げ、変えるなら書く項目を返す
-export const updatePrAsset = async (id: string, build: (current: PrAsset) => Partial<PrAsset>): Promise<PrAsset> =>
-  db.runTransaction(async (tx) => {
-    const ref = db.collection("prAssets").doc(id);
-    const doc = await tx.get(ref);
-    const parsed = PrAssetSchema.safeParse(doc.data());
-    if (!doc.exists || !parsed.success) {
-      if (doc.exists && !parsed.success) {
-        console.error(`Invalid data in prAssets document ${id}:`, parsed.error.issues);
+// 審査のある投稿(prAssets、signageWorks)の読み書き。コレクションとスキーマだけが違うので、共通にする
+const reviewedPosts = <T extends ReviewedPost>(collection: string, schema: z.ZodType<T>) => {
+  const readAll = async (query: FirebaseFirestore.Query): Promise<T[]> => {
+    const result: T[] = [];
+    for (const doc of (await query.get()).docs) {
+      const parsed = schema.safeParse(doc.data());
+      if (!parsed.success) {
+        console.error(`Invalid data in ${collection} document ${doc.id}:`, parsed.error.issues);
+        continue;
       }
-      throw new PrAssetNotFoundError(`prAssets/${id} is not found`);
+      result.push(parsed.data);
+    }
+    return result;
+  };
+
+  // トランザクションの中で1件を読む。無いか、検証に通らなければ例外を投げる
+  const getInTransaction = async (tx: FirebaseFirestore.Transaction, id: string): Promise<T> => {
+    const doc = await tx.get(db.collection(collection).doc(id));
+    if (!doc.exists) throw new PostNotFoundError(`${collection}/${id} is not found`);
+
+    const parsed = schema.safeParse(doc.data());
+    if (!parsed.success) {
+      console.error(`Invalid data in ${collection} document ${id}:`, parsed.error.issues);
+      throw new PostNotFoundError(`${collection}/${id} is invalid`);
+    }
+    return parsed.data;
+  };
+
+  return {
+    getInTransaction,
+
+    getApproved: (): Promise<T[]> => readAll(db.collection(collection).where("status", "==", "approved")),
+
+    // 投稿した人の投稿を読む。並べ替えはアプリで行う。orderByを付けると複合インデックスが要るため(1人の投稿は多くない)
+    getBySubmitter: (uid: string): Promise<T[]> =>
+      readAll(db.collection(collection).where("submittedBy.uid", "==", uid)),
+
+    // 投稿を保存する。idはUUIDで重ならないはずだが、重なっても前の投稿を上書きしないよう、createにする
+    create: async (post: T): Promise<void> => {
+      await db.collection(collection).doc(post.id).create(post);
+    },
+
+    // 1件を読む。無いか、検証に通らなければnull
+    get: async (id: string): Promise<T | null> => {
+      const doc = await db.collection(collection).doc(id).get();
+      if (!doc.exists) return null;
+
+      const parsed = schema.safeParse(doc.data());
+      if (!parsed.success) {
+        console.error(`Invalid data in ${collection} document ${id}:`, parsed.error.issues);
+        return null;
+      }
+      return parsed.data;
+    },
+
+    // 状態を変える。読んだ後に別の操作(承認と取り下げが同時に来たときなど)で変わっていても上書きしないよう、
+    // トランザクションの中で今のドキュメントをbuildに渡す。buildは、変えられなければ例外を投げ、変えるなら書く項目を返す
+    update: (id: string, build: (current: T) => Partial<T>): Promise<T> =>
+      db.runTransaction(async (tx) => {
+        const current = await getInTransaction(tx, id);
+        const updates = build(current);
+        //書いた後の形も確かめる。通らない形で書くと、一覧から外れるだけで気づけないため
+        const next = schema.parse({ ...current, ...updates });
+        tx.update(db.collection(collection).doc(id), updates as FirebaseFirestore.UpdateData<FirebaseFirestore.DocumentData>);
+        return next;
+      }),
+  };
+};
+
+const prAssets = reviewedPosts<PrAsset>("prAssets", PrAssetSchema);
+export const getApprovedPrAssets = prAssets.getApproved;
+export const createPrAsset = prAssets.create;
+export const getPrAsset = prAssets.get;
+export const updatePrAsset = prAssets.update;
+export const getPrAssetsBySubmitter = prAssets.getBySubmitter;
+
+const signageWorks = reviewedPosts<SignageWork>("signageWorks", SignageWorkSchema);
+export const getApprovedSignageWorks = signageWorks.getApproved;
+export const createSignageWork = signageWorks.create;
+export const getSignageWork = signageWorks.get;
+export const updateSignageWork = signageWorks.update;
+export const getSignageWorksBySubmitter = signageWorks.getBySubmitter;
+
+const signageValuesRef = () => db.collection("status").doc("signage_values");
+
+// 作品の値を変える。作品、サイネージが読む写し、履歴を1つのトランザクションで書く。
+// buildは今の作品を受け取り、変えられなければ例外を投げる。今と同じ値なら、何も書かない
+export const updateSignageWorkValues = async (
+  id: string,
+  changedBy: { uid: string; email: string },
+  changedAt: Timestamp,
+  build: (current: SignageWork) => SignageValues,
+): Promise<SignageValues> =>
+  db.runTransaction(async (tx) => {
+    const current = await signageWorks.getInTransaction(tx, id);
+    const values = build(current);
+    const keys = Object.keys(values);
+    if (keys.length === Object.keys(current.values).length && keys.every(key => values[key] === current.values[key])) {
+      return values;
     }
 
-    const updates = build(parsed.data);
-    //書いた後の形も確かめる。通らない形で書くと、一覧から外れるだけで気づけないため
-    const next = PrAssetSchema.parse({ ...parsed.data, ...updates });
-    tx.update(ref, updates);
-    return next;
+    tx.update(db.collection("signageWorks").doc(id), { values });
+    const entry: SignageValuesEntry = { values, updatedAt: changedAt };
+    //mergeFieldsにすると、この作品の項目だけが丸ごと入れ替わる(merge: trueでは、前の値の項目が残る)
+    tx.set(signageValuesRef(), { works: { [id]: entry } }, { mergeFields: [new FieldPath("works", id)] });
+    tx.create(db.collection("signage_value_history").doc(), SignageValueChangeSchema.parse({
+      workId: id,
+      templateId: current.templateId,
+      before: current.values,
+      after: values,
+      changedBy,
+      changedAt,
+    }));
+    return values;
   });
 
-// 投稿した人の投稿を読む。並べ替えはアプリで行う。orderByを付けると複合インデックスが要るため(1人の投稿は多くない)
-export const getPrAssetsBySubmitter = async (uid: string): Promise<PrAsset[]> => {
-  const result: PrAsset[] = [];
-  const snapshot = await db.collection("prAssets").where("submittedBy.uid", "==", uid).get();
+// 取り下げた作品の値を、写しから消す。写しが無ければ何もしない
+export const deleteSignageValues = async (id: string): Promise<void> => {
+  await signageValuesRef().set({ works: { [id]: FieldValue.delete() } }, { mergeFields: [new FieldPath("works", id)] });
+};
 
-  for (const doc of snapshot.docs) {
-    const parsed = PrAssetSchema.safeParse(doc.data());
-    if (!parsed.success) {
-      console.error(`Invalid data in prAssets document ${doc.id}:`, parsed.error.issues);
+// 全作品の値の写しを読む(1回の読み取り)。検証に通らない作品は、ログに残して飛ばす
+export const getSignageValues = async (): Promise<Record<string, SignageValuesEntry>> => {
+  const doc = await signageValuesRef().get();
+  if (!doc.exists) return {};
+
+  const parsed = SignageValuesDocSchema.safeParse(doc.data());
+  if (!parsed.success) {
+    console.error("Invalid data in status/signage_values:", parsed.error.issues);
+    return {};
+  }
+  const result: Record<string, SignageValuesEntry> = {};
+  for (const [id, value] of Object.entries(parsed.data.works)) {
+    const entry = SignageValuesEntrySchema.safeParse(value);
+    if (!entry.success) {
+      console.error(`Invalid data of ${id} in status/signage_values:`, entry.error.issues);
       continue;
     }
-    result.push(parsed.data);
+    result[id] = entry.data;
   }
   return result;
+};
+
+// QRコードが読まれた記録を足す
+export const saveSignageQrScan = async (scan: SignageQrScan): Promise<void> => {
+  await db.collection("signage_qr_scans").add(SignageQrScanSchema.parse(scan));
 };

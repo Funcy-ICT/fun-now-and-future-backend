@@ -17,6 +17,7 @@
 | `BQ_MAX_BYTES_BILLED` | 1回のクエリで課金されるバイト数の上限。未設定なら5GiB。超えるクエリは実行されずに失敗する | `5368709120` |
 | `AGGREGATE_RUNS_TOPIC` | 集計結果の履歴をpublishするPub/Subのトピック名。未設定なら履歴をpublishしない（トピックを作る前でもデプロイできる） | `aggregate-runs` |
 | `APP_ALLOWED_ORIGINS` | `app`を呼べる画面のオリジン（投稿画面と管理画面）。カンマ区切り。Firebase Hostingの`*.web.app`と`*.firebaseapp.com`の両方を入れる。末尾の`/`やパスは付けない。`app`では必須で、未設定か、オリジンの形でない値があると起動に失敗する。ローカル（`SERVICE_ROLE`が未設定）で無ければ、どのオリジンも許さない | `https://fnaf-post.web.app,https://fnaf-post.firebaseapp.com` |
+| `SIGNAGE_RECRUIT_URL` | 協力者の募集（テンプレート`recruit`）のQRコードの飛び先。`https`のurl。`app`で使う。未設定なら`GET /qr/{id}`は404（飛び先のページを作る前でもデプロイできる）。`https`のurlでなければ起動に失敗する | `https://example.com/recruit` |
 | `AUTH0_DOMAIN` | Auth0のテナントのドメイン。アクセストークンの発行元と、公開鍵（JWKS）の取得先になる。`app`では必須で、未設定だと起動に失敗する | `fun-now-and-future.jp.auth0.com` |
 | `AUTH0_AUDIENCE` | Auth0に登録したAPIの識別子。アクセストークンの宛先（`aud`）がこれと違えば401。`app`では必須で、未設定だと起動に失敗する | `https://fun-now-and-future/api` |
 | `SERVICE_ROLE` | `ingest`（受信）、`worker`（処理）、`app`（投稿画面と管理画面向け）のどれか。未設定なら全部のルートを載せる（ローカル、テスト用）。知らない値だと起動に失敗する | `ingest` |
@@ -29,7 +30,7 @@
 | --- | --- | --- | --- |
 | `ingest` | 受信 | `/receiveSensorData`, サイネージ用のルート, `/health` | 公開（ESP32とサイネージが呼ぶ） |
 | `worker` | 処理 | `/pubsub/scan-events`, `/aggregate`, `/internal/batch/calc-max-device`, `/health` | Cloud Runの認証必須。呼び出しをPub/SubとCloud Schedulerのサービスアカウントだけに許可する |
-| `app` | 投稿画面と管理画面向け | `POST /pr-assets`, `GET /pr-assets/mine`, `POST /pr-assets/{id}/withdraw`, `/health`（管理のルートは未実装） | 公開。認証はAuth0のアクセストークンで、アプリの中で行う |
+| `app` | 投稿画面と管理画面向け | `POST /pr-assets`, `GET /pr-assets/mine`, `POST /pr-assets/{id}/withdraw`, `/signage-works`のルート, `GET /qr/{id}`, `/health`（管理のルートは未実装） | 公開。認証はAuth0のアクセストークンで、アプリの中で行う |
 | （未設定） | ローカル、テスト用 | 全部 | 起動時に警告を出す |
 
 * `ingest`は`MAC_HASH_KEY`と`SCAN_EVENTS_TOPIC`、`ESP32_API_KEY`が無いと起動に失敗する。`worker`と`app`はどれも要らない

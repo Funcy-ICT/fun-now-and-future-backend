@@ -174,7 +174,7 @@ gcloud pubsub subscriptions add-iam-policy-binding scan-events-push --project=fu
 gcloud run deploy ingest --project=funcy2022 --region=asia-northeast1 --image=asia-northeast1-docker.pkg.dev/funcy2022/fnaf/backend:COMMIT --service-account=fnaf-ingest@funcy2022.iam.gserviceaccount.com --allow-unauthenticated --max-instances=3 --set-env-vars="SERVICE_ROLE=ingest,GCLOUD_PROJECT=funcy2022,SCAN_EVENTS_TOPIC=scan-events,PR_ASSET_BUCKET=funcy2022-fnaf-pr-assets" --set-secrets="MAC_HASH_KEY=mac-hash-key:1,ESP32_API_KEY=esp32-api-key:1"
 ```
 
-* `SERVICE_ROLE=ingest`なので、`app`のルート（`/pr-assets`）と`worker`のルートは載らない
+* `SERVICE_ROLE=ingest`なので、`app`のルート（`/pr-assets`、`/signage-works`）と`worker`のルートは載らない
 * 鍵は版（`:1`）を指定する。`latest`にすると、新しい版を足したときに、インスタンスによって違う鍵を読むことがある。ESP32のキーを替えるときは、新しい版を足し、ここの番号を変えてデプロイし直す
 * `PR_ASSET_BUCKET`は、広報アセットの公開バケット。バケットは`app`のときに作る。それまでは承認済みのアセットが無いので、`/signage/assets`は空の一覧を返し、URLも作られない
 * `--max-instances`は仮の値。誰でも呼べるサービスなので、叩かれたときの費用をここで抑える
@@ -214,9 +214,9 @@ node cloud/scripts/check-deploy.mjs --send
 | 確かめること | 中身 |
 | --- | --- |
 | 設定 | サービスアカウント、環境変数、誰が呼べるか（`ingest`は誰でも、`worker`は`fnaf-invoker`） |
-| ルート | `ingest`に`/pr-assets`と`worker`のルートが無い（404）。`/doc`に`/pr-assets`が無い。`worker`に`ingest`と`app`のルートが無い |
+| ルート | `ingest`に`/pr-assets`、`/signage-works`と`worker`のルートが無い（404）。`/doc`にも無い。`worker`に`ingest`と`app`のルートが無い |
 | 認証 | `ingest`は、APIキーが無いか違うと401。`worker`は、トークンが無いと401か403、ログインしている人のトークンなら200 |
-| Firestore | `/signage/assets`が200、存在しないlocationの`/getCongestion`と`/getCongestionHistory`が404。500なら、`GCLOUD_PROJECT`、`fnaf-ingest`の権限、複合インデックスのどれかを疑い、ログを見る |
+| Firestore | `/signage/assets`、`/signage/works`、`/signage/state`が200、存在しないlocationの`/getCongestion`と`/getCongestionHistory`が404。500なら、`GCLOUD_PROJECT`、`fnaf-ingest`の権限、複合インデックスのどれかを疑い、ログを見る |
 | 受信から集計まで（`--send`） | テストのデータを1件送り、集計されて`/getCongestion`に出るまで待つ（最大10分）。Pub/Subのプッシュ、`fnaf-invoker`のトークン、Cloud Schedulerも通る |
 
 * `--send`は、location、nodeIdとも`deploy_check`のデータを残す（[テストのデータの片付け](#テストのデータの片付け)）

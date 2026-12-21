@@ -27,9 +27,16 @@
 | `GET /getCongestion` | サイネージ、アプリ | なし | 指定したlocationの最新の混雑度 |
 | `GET /getCongestionHistory` | サイネージ、アプリ | なし | 指定したlocationの混雑度の履歴 |
 | `GET /signage/assets` | サイネージ | `x-api-key` | 掲載中の広報アセットの一覧 |
+| `GET /signage/works` | サイネージ | なし | 掲載中のLottieの作品の一覧。画像の投稿とは別（[ADR 0021](adr/0021-lottie-signage-works.md)） |
+| `GET /signage/state` | サイネージ | なし | Lottieの作品の、今の値。10秒ごとに読む。一覧に無いidは使わない |
 | `POST /pr-assets` | 投稿画面 | Auth0のアクセストークン（`Authorization: Bearer`） | 広報アセットを投稿する。審査待ち（`pending`）で入り、承認されるまでサイネージには出ない。`app`だけに載る |
 | `GET /pr-assets/mine` | 投稿画面（ダッシュボード） | Auth0のアクセストークン | 自分の投稿の一覧（新しい順）。審査の状態と、却下の理由。`app`だけに載る |
 | `POST /pr-assets/{id}/withdraw` | 投稿画面（ダッシュボード） | Auth0のアクセストークン | 自分の投稿を取り下げる。ほかの人の投稿は404。`app`だけに載る |
+| `POST /signage-works` | 投稿画面 | Auth0のアクセストークン | Lottieの作品を投稿する。テンプレートと値を選ぶだけで、ファイルは送らない。審査待ちで入る。`app`だけに載る |
+| `GET /signage-works/mine` | 投稿画面（ダッシュボード） | Auth0のアクセストークン | 自分のLottieの作品の一覧（新しい順）。`app`だけに載る |
+| `POST /signage-works/{id}/withdraw` | 投稿画面（ダッシュボード） | Auth0のアクセストークン | 自分のLottieの作品を取り下げる。`app`だけに載る |
+| `POST /signage-works/{id}/values` | 投稿画面（ダッシュボード） | Auth0のアクセストークン | 承認された自分のLottieの作品の値を変える。審査は通さず、履歴が残る。`app`だけに載る |
+| `GET /qr/{id}` | QRコードを読んだ人のスマホ | なし | Lottieの作品のQRコードの飛び先へ転送する。読まれた時刻と、そのときの作品の値だけを記録する。`app`だけに載る |
 
 * `level`が`null`のときの読み方など、フロント向けの説明は[#25](https://github.com/Funcy-ICT/fun-now-and-future-backend/issues/25)
 
@@ -130,9 +137,9 @@ Schedulerから1日1回（04:00 JST想定）呼び出されることを想定し
 管理画面（`admin/`）などのフロントからは、`hono/client`の`hc`で呼ぶ。バックエンドのルートの型から、パス、クエリ、
 レスポンスの型が決まる。バックエンドとずれると、フロントの型チェックでエラーになる。
 
-* 型は`src/app.ts`の`AppType`。入っているのは`/health`、サイネージ向けのルート、投稿画面向けのルート（`/pr-assets`）で、
+* 型は`src/app.ts`の`AppType`。入っているのは`/health`、サイネージ向けのルート、投稿画面向けのルート（`/pr-assets`、`/signage-works`）で、
   `/receiveSensorData`と内部用のルートは入れていない
-* サイネージ向けのルートは`ingest`、`/pr-assets`は`app`に載る。型は一つなので、`hc`に渡すurlで呼び分ける
+* サイネージ向けのルートは`ingest`、`/pr-assets`と`/signage-works`は`app`に載る。型は一つなので、`hc`に渡すurlで呼び分ける
 * ルートを足すときは、`.openapi(...)`をメソッドチェーンでつなぐ。`app.openapi(...)`を別の文で書くと、型に残らない
 * `npm run build:types`で、`types/`に型定義（`.d.ts`）を出力する。フロントが読むのは`types/app.d.ts`だけで、ほかの
   ファイルは出力のついでにできるもの。`types/`はgitに入れない
@@ -159,7 +166,7 @@ if (res.status === 200) {
 * レスポンスの型に名前を付けたいときは、自分で書かずに`hono/client`の`InferResponseType`を使う
   （例: `InferResponseType<typeof api.getCongestion.$get, 200>`）
 * 相対パスで読むので、使えるのは同じリポジトリの中のフロントだけ。別のリポジトリからは、下のパッケージを使う
-* `/pr-assets`は、`APP_ALLOWED_ORIGINS`（`docs/configuration.md`）のオリジンから呼べる。サイネージ向けのルートには
+* `/pr-assets`と`/signage-works`は、`APP_ALLOWED_ORIGINS`（`docs/configuration.md`）のオリジンから呼べる。サイネージ向けのルートには
   corsを付けていないので、ブラウザから呼ぶときはViteのproxyを使う
 
 ### 別のリポジトリのフロントから使うとき

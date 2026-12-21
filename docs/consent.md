@@ -1,6 +1,6 @@
 # 掲載許諾の文言
 
-投稿画面に出す掲載許諾の文言を、版ごとに残す。投稿のドキュメント（`prAssets`）の`consent.version`から、その投稿の人が同意した文言を引くため。全体の構成は[overview.md](overview.md)。
+投稿画面に出す掲載許諾の文言を、版ごとに残す。投稿のドキュメント（`prAssets`と、Lottieの作品の`signageWorks`）の`consent.version`から、その投稿の人が同意した文言を引くため。全体の構成は[overview.md](overview.md)。
 
 * 今の版は、`src/schema/pr_asset.ts`の`CONSENT_VERSION`
 * 文言を変えたら、版も変え、ここに新しい版を足す。前の版は消さない
