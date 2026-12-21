@@ -1,11 +1,16 @@
 import { PrAsset } from "../schema/pr_asset";
+import { ReviewedPost } from "../schema/review";
 import { getApprovedPrAssets } from "../repositories/firestore";
 import { PrAssetDto } from "../schema/api/signage";
 import { Timestamp } from "firebase-admin/firestore";
 import { jstDate, jstDateStartMs } from "./jst";
 
 
-export const isPublished = (asset: PrAsset, now: Date): boolean => {
+// 掲載中か。審査のある投稿(prAssets、signageWorks)で共通
+export const isPublished = (
+  asset: Pick<ReviewedPost, "status" | "publishFrom" | "publishUntil">,
+  now: Date,
+): boolean => {
   if (asset.status !== "approved") return false;
   if (now < asset.publishFrom.toDate()) return false;
   if (asset.publishUntil !== null && now > asset.publishUntil.toDate()) return false;
