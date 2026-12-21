@@ -1,7 +1,7 @@
 # センサーノードのファームウェア（ESP32-S3）
 
-周りの BLE 端末を1分ごとにスキャンし、役割に応じて送る。1つのスケッチを、`config.h`の`NODE_ROLE`で切り替えて
-全部のノードに書き込む。構成は[systemConfigurationDiagram.md](../systemConfigurationDiagram.md)、作業と未定のことは
+周りの BLE 端末を1分ごとにスキャンし、役割に応じて送る。1つのスケッチを、ノードの番号（`NODE_SELECT`）で
+切り替えて全部のノードに書き込む。構成は[systemConfigurationDiagram.md](../systemConfigurationDiagram.md)、作業と未定のことは
 [hardware/README.md](../README.md)、送る形はバックエンドの[sensor_data.ts](../../cloud/src/schema/sensor_data.ts)。
 
 | 役割（`NODE_ROLE`） | 置く場所 | すること |
@@ -26,6 +26,7 @@
 | `fnaf_node/frame.*` | LoRa と UART で送るバイナリの形式 |
 | `fnaf_node/e220.*` | LoRa モジュール E220-900T22S(JP) の設定と送信 |
 | `fnaf_node/gateway.*` | LoRa で受けたフレームを1スキャン分にまとめ直して送る |
+| `tools/flash.sh` | ノードの番号を指定して、コンパイルして書き込む |
 | `tools/mock_server.mjs` | 動作確認用の簡易な受け口。`GET /counts`で台数を見られる |
 | `tools/watch_counts.mjs` | 受け口の台数（最新の送信と累積）を10秒ごとに書き足して表示する |
 | `tools/parse_raw_data.mjs` | 受け口が使うパース。バックエンドの`parseRawData.ts`を JavaScript にしたもの |
@@ -40,15 +41,49 @@
    - PSRAM: OPI PSRAM（ボードに 8MB の PSRAM がある場合。256台分の JSON は約30KB あり、送れなかった分をためると
      内蔵メモリだけでは足りなくなることがある。PSRAM が無いボードでは Disabled のまま）
    - Partition Scheme: 既定のままで入る（ゲートウェイでフラッシュの93%）。足りなくなったら Huge APP にする
-4. `fnaf_node/config.example.h`を`fnaf_node/config.h`にコピーし、`NODE_ROLE`と、その役割で使う項目を書く
-5. `fnaf_node/fnaf_node.ino`を開いて書き込む。シリアルモニタは 115200 bps
+4. `fnaf_node/config.example.h`を`fnaf_node/config.h`にコピーし、Wi-Fi、`API_URL`、`API_KEY`などを書く。全部のノードで同じファイルを使う
+5. `config.h`の`NODE_SELECT`を書き込むノードの番号（下の表）にし、`fnaf_node/fnaf_node.ino`を開いて書き込む。シリアルモニタは 115200 bps
 
-ノードごとに変える項目
+### arduino-cli で書き込む場合
+
+このディレクトリ（`hardware/firmware/`）で実行する。
+
+```sh
+# 初回だけ: ボードとライブラリを入れる
+ESP32_INDEX=https://espressif.github.io/arduino-esp32/package_esp32_index.json
+arduino-cli core update-index --additional-urls "$ESP32_INDEX"
+arduino-cli core install esp32:esp32@3.3.10 --additional-urls "$ESP32_INDEX"
+arduino-cli lib install NimBLE-Arduino@2.5.0
+
+# 初回だけ: config.h を作り、上の4と同じように書く（既にあるときは上書きしない）
+cp -n fnaf_node/config.example.h fnaf_node/config.h
+
+# つないだボードのポートを調べる（macOS では /dev/cu.usbmodem...）
+arduino-cli board list
+
+# 番号を指定して書き込む。1: 食堂①、2: 食堂②、3: バス停①、4: バス停②
+tools/flash.sh 4                        # ボードを1台だけつないでいるとき
+tools/flash.sh 4 /dev/cu.usbmodemXXXX   # 複数つないでいるときは、調べたポートも指定する
+
+# ログを見る（Ctrl+C で終わる）
+arduino-cli monitor -p /dev/cu.usbmodemXXXX -c baudrate=115200
+```
+
+- 番号で役割などが切り替わるので、ノードごとに`config.h`を書き換えなくてよい
+- PSRAM が無いボードでは`FQBN=esp32:esp32:XIAO_ESP32S3 tools/flash.sh 4`のように実行する。USB CDC On Boot は
+  既定で Enabled なので、指定しなくてよい
+
+### ノードごとの設定
+
+`NODE_ROLE`、`NODE_ID`、`LOCATION`、`LORA_NODE_NUMBER`は、番号に応じて`config.h`の中で切り替わる。残りは全部の
+ノードで共通の値を書く。
 
 | 項目 | 食堂① | 食堂② | バス停① | バス停② |
 | --- | --- | --- | --- | --- |
+| 番号（`NODE_SELECT`） | `1` | `2` | `3` | `4` |
 | `NODE_ROLE` | `ROLE_WIFI` | `ROLE_GATEWAY` | `ROLE_UART_SENDER` | `ROLE_LORA_SENDER` |
-| `NODE_ID` / `LOCATION` | 書く | 書く | 使わない | 使わない |
+| `NODE_ID` | `esp32_cafeteria_01` | `esp32_cafeteria_02` | 使わない | 使わない |
+| `LOCATION` | `cafeteria` | `cafeteria` | 使わない | 使わない |
 | `LORA_NODE_NUMBER` | 使わない | 使わない | `1` | `2` |
 | Wi-Fi、`API_URL`、`API_KEY` | 書く | 書く | 使わない | 使わない |
 | `LORA_NODES` | 使わない | バス停の番号と nodeId の対応 | 使わない | 使わない |

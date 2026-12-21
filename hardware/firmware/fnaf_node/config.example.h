@@ -1,6 +1,6 @@
 // このファイルを同じフォルダに config.h という名前でコピーし、値を書き換える。
 // config.h には Wi-Fi のパスワードと API キーが入るので、git には入れない（hardware/firmware/.gitignore）。
-// ノードごとに、NODE_ROLE と NODE_ID などを変えて書き込む。
+// どのノードに書き込むかは、tools/flash.sh に番号で指定する（下の NODE_SELECT）。
 #pragma once
 
 // ---- ノードの役割 ----
@@ -12,17 +12,34 @@
 #define ROLE_GATEWAY     2
 #define ROLE_LORA_SENDER 3
 #define ROLE_UART_SENDER 4
-#define NODE_ROLE ROLE_WIFI
 
-// ---- ノードと場所（ROLE_WIFI、ROLE_GATEWAY）----
-// nodeId はノードごとに変える。命名規則は未定（hardware/README.md の5）
+// ---- 書き込むノード ----
+// 1: 食堂①、2: 食堂②、3: バス停①、4: バス停②
+// tools/flash.sh で書き込むときは、指定した番号が使われる。Arduino IDE で書き込むときは、下の数字を変える
+#ifndef NODE_SELECT
+#define NODE_SELECT 1
+#endif
+
+// NODE_ID と LOCATION は食堂だけが使う。命名規則は未定（hardware/README.md の5）。
+// LORA_NODE_NUMBER はバス停だけが使う。LoRa では文字列の nodeId を送らず、この1バイトの番号だけを送る。
+// 番号から nodeId と location への対応は、下の LORA_NODES に書く。NODE_SELECT の番号とは別のもの
+#if NODE_SELECT == 1    // 食堂①
+#define NODE_ROLE ROLE_WIFI
 #define NODE_ID  "esp32_cafeteria_01"
 #define LOCATION "cafeteria"
-
-// ---- バス停のノード番号（ROLE_LORA_SENDER、ROLE_UART_SENDER）----
-// LoRa では文字列の nodeId を送らず、1バイトの番号だけを送る。番号から nodeId と location への対応は、
-// ゲートウェイの LORA_NODES に書く。バス停①は1、バス停②は2
+#elif NODE_SELECT == 2  // 食堂②
+#define NODE_ROLE ROLE_GATEWAY
+#define NODE_ID  "esp32_cafeteria_02"
+#define LOCATION "cafeteria"
+#elif NODE_SELECT == 3  // バス停①
+#define NODE_ROLE ROLE_UART_SENDER
 #define LORA_NODE_NUMBER 1
+#elif NODE_SELECT == 4  // バス停②
+#define NODE_ROLE ROLE_LORA_SENDER
+#define LORA_NODE_NUMBER 2
+#else
+#error "NODE_SELECT は 1〜4 にする"
+#endif
 
 // ---- Wi-Fi と送信先（ROLE_WIFI、ROLE_GATEWAY）----
 // WPA2-Personal を想定。eduroam のような企業認証には、まだ対応していない
