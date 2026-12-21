@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fnaf-ml"
+version = "0.1.0"
+description = "食堂の待ち時間の推定"
+requires-python = ">=3.12"
+dependencies = ["numpy>=2,<3", "pandas>=2.2,<4"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+bigquery = ["google-cloud-bigquery>=3"]
+
+[tool.setuptools]
+packages = ["fnaf_ml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
